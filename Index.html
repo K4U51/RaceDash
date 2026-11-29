@@ -1,0 +1,1760 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Motorsport Dashboard | Live Telemetry & TheSportsDB Hub</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: Inter & Rajdhani for Motorsport Display Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Rajdhani:wght@600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- FontAwesome for crisp motorsport & UI icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Rajdhani', 'sans-serif'],
+          },
+          colors: {
+            obsidian: {
+              950: '#090a0d',
+              900: '#0e1015',
+              850: '#13161d',
+              800: '#181b24',
+              700: '#232836',
+            },
+            f1red: {
+              DEFAULT: '#e10600',
+              dark: '#9e0400',
+              glow: 'rgba(225, 6, 0, 0.35)',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Subtle Carbon Fiber & Obsidian Surface Textures */
+    body {
+      background-color: #090a0d;
+      color: #f3f4f6;
+      background-image: 
+        radial-gradient(circle at 15% 10%, rgba(225, 6, 0, 0.08) 0%, transparent 45%),
+        radial-gradient(circle at 85% 90%, rgba(30, 41, 59, 0.25) 0%, transparent 50%);
+      overflow-x: hidden;
+    }
+
+    .carbon-sidebar {
+      background-color: #0c0e13;
+      background-image: 
+        linear-gradient(27deg, #11131a 5px, transparent 5px),
+        linear-gradient(207deg, #11131a 5px, transparent 5px),
+        linear-gradient(27deg, #151821 5px, transparent 5px),
+        linear-gradient(207deg, #151821 5px, transparent 5px),
+        linear-gradient(90deg, #0e1016 10px, transparent 10px),
+        linear-gradient(#0e1016 25%, #0c0e13 25%, #0c0e13 50%, transparent 50%, transparent 75%, #12151d 75%, #12151d);
+      background-size: 20px 20px;
+      background-position: 0 0, 10px 0, 10px -10px, 0px 10px;
+    }
+
+    .bento-card {
+      background: linear-gradient(145deg, rgba(22, 25, 34, 0.92) 0%, rgba(14, 16, 22, 0.96) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(12px);
+    }
+
+    .bento-card:hover {
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+
+    /* Checkered Flag Footer Effect */
+    .checkered-fade {
+      background-image: conic-gradient(#1f2430 90deg, #0b0d12 90deg 180deg, #1f2430 180deg 270deg, #0b0d12 270deg);
+      background-size: 24px 24px;
+      mask-image: linear-gradient(to top, rgba(0,0,0,0.65) 0%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,0.65) 0%, transparent 100%);
+    }
+
+    /* Active Series Tab Glow */
+    .series-tab-active {
+      background: linear-gradient(180deg, rgba(225, 6, 0, 0.28) 0%, rgba(225, 6, 0, 0.08) 100%);
+      border-bottom: 3px solid #e10600;
+      box-shadow: inset 0 -10px 20px -10px rgba(225, 6, 0, 0.5);
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0c0e13;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #282e3d;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #e10600;
+    }
+
+    /* Pulse Animation for LIVE pill */
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .animate-live-dot {
+      animation: livePulse 1.6s infinite ease-in-out;
+    }
+
+    /* Gauge SVG Arc Transition */
+    .gauge-arc {
+      transition: stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row antialiased selection:bg-f1red selection:text-white">
+
+  <!-- MOBILE TOP BAR (Visible on < lg screens) -->
+  <div class="lg:hidden flex items-center justify-between px-4 py-3 bg-obsidian-900 border-b border-white/10 sticky top-0 z-40">
+    <div class="flex items-center gap-2.5">
+      <button id="mobile-menu-btn" class="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-200 focus:outline-none">
+        <i class="fa-solid fa-bars text-lg"></i>
+      </button>
+      <div class="flex items-center gap-2">
+        <!-- Custom Checkered F1 Brand Mark -->
+        <svg class="w-7 h-7" viewBox="0 0 40 24" fill="none">
+          <path d="M4 4H14L11 10H1L4 4Z" fill="#ffffff"/>
+          <path d="M16 4H26L23 10H13L16 4Z" fill="#e10600"/>
+          <path d="M1 12H11L8 18H-2L1 12Z" fill="#e10600"/>
+          <path d="M13 12H23L20 18H10L13 12Z" fill="#ffffff"/>
+          <path d="M28 4H39L36 10H25L28 4Z" fill="#e10600"/>
+          <path d="M25 12H33L30 18H22L25 12Z" fill="#e10600"/>
+        </svg>
+        <span class="font-display font-extrabold tracking-wider text-base uppercase leading-none">
+          Motorsport <span class="text-f1red">Dashboard</span>
+        </span>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-live-dot"></span> Live
+      </span>
+    </div>
+  </div>
+
+  <!-- LEFT SIDEBAR -->
+  <aside id="sidebar" class="fixed inset-y-0 left-0 z-50 w-64 carbon-sidebar border-r border-white/10 flex flex-col justify-between transform -translate-x-full lg:translate-x-0 lg:static lg:shrink-0 transition-transform duration-300 ease-out">
+    <div>
+      <!-- Brand Logo Header -->
+      <div class="p-6 flex items-center justify-between border-b border-white/5">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-white/10 to-white/5 border border-white/10 flex items-center justify-center shadow-lg">
+            <svg class="w-7 h-7" viewBox="0 0 40 24" fill="none">
+              <path d="M5 4H14L11 10H2L5 4Z" fill="#ffffff"/>
+              <path d="M16 4H25L22 10H13L16 4Z" fill="#9ca3af"/>
+              <path d="M2 12H11L8 18H-1L2 12Z" fill="#9ca3af"/>
+              <path d="M13 12H22L19 18H10L13 12Z" fill="#ffffff"/>
+              <path d="M27 4H39L36 10H24L27 4Z" fill="#e10600"/>
+              <path d="M24 12H33L30 18H21L24 12Z" fill="#e10600"/>
+            </svg>
+          </div>
+          <div>
+            <div class="font-display font-extrabold text-lg tracking-wider leading-none text-white italic">MOTORSPORT</div>
+            <div class="font-display font-bold text-sm tracking-widest leading-tight text-gray-300 italic">DASHBOARD</div>
+          </div>
+        </div>
+        <button id="close-sidebar-btn" class="lg:hidden p-1.5 text-gray-400 hover:text-white">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="mt-4 px-3 space-y-1" id="sidebar-nav">
+        <button data-view="overview" class="nav-item w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-f1red/30 via-f1red/10 to-transparent border-l-4 border-f1red transition-all">
+          <i class="fa-solid fa-house w-4 text-center text-f1red"></i>
+          <span>Overview</span>
+        </button>
+        <button data-view="events" class="nav-item w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 border-l-4 border-transparent transition-all">
+          <i class="fa-solid fa-flag w-4 text-center"></i>
+          <span>Events</span>
+        </button>
+        <button data-view="standings" class="nav-item w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 border-l-4 border-transparent transition-all">
+          <i class="fa-solid fa-trophy w-4 text-center"></i>
+          <span>Standings</span>
+        </button>
+        <button data-view="timing" class="nav-item w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 border-l-4 border-transparent transition-all">
+          <i class="fa-solid fa-stopwatch w-4 text-center"></i>
+          <span>Timing</span>
+        </button>
+        <button data-view="telemetry" class="nav-item w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 border-l-4 border-transparent transition-all">
+          <i class="fa-solid fa-chart-simple w-4 text-center"></i>
+          <span>Telemetry</span>
+        </button>
+        <button data-view="calendar" class="nav-item w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 border-l-4 border-transparent transition-all">
+          <i class="fa-regular fa-calendar w-4 text-center"></i>
+          <span>Calendar</span>
+        </button>
+        <button data-view="results" class="nav-item w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 border-l-4 border-transparent transition-all">
+          <i class="fa-solid fa-flag-checkered w-4 text-center"></i>
+          <span>Results</span>
+        </button>
+        <button data-view="api-inspector" class="nav-item w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 border-l-4 border-transparent transition-all">
+          <i class="fa-solid fa-gear w-4 text-center"></i>
+          <span>Settings & API</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Sidebar Footer with Checkered Graphic -->
+    <div class="relative pt-10 pb-6 px-6 overflow-hidden">
+      <div class="checkered-fade absolute inset-0 pointer-events-none opacity-60"></div>
+      <div class="relative z-10">
+        <div id="api-connection-badge" class="mb-3 inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-black/60 border border-white/10 text-[11px] font-medium text-gray-300">
+          <span id="api-status-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="api-status-text">TheSportsDB v1 Ready</span>
+        </div>
+        <p class="font-display font-bold italic tracking-widest text-xs text-gray-400 uppercase leading-relaxed">
+          RACING<br/>IN REAL TIME
+        </p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Sidebar Backdrop for Mobile -->
+  <div id="sidebar-backdrop" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-40 hidden lg:hidden"></div>
+
+  <!-- MAIN CONTENT AREA -->
+  <div class="flex-1 flex flex-col min-w-0">
+
+    <!-- TOP SERIES SWITCHER & UTC CLOCK HEADER -->
+    <header class="bg-obsidian-900/90 backdrop-blur-md border-b border-white/10 px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
+      
+      <!-- Series Switcher Tabs -->
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 max-w-full" id="series-tabs">
+        <!-- Formula 1 (ID: 4370) -->
+        <button data-league-id="4370" data-series-key="f1" class="series-tab series-tab-active shrink-0 flex flex-col items-center justify-center px-4 py-2 rounded-xl transition-all">
+          <span class="font-display font-extrabold italic text-lg tracking-tighter text-f1red leading-none">F1</span>
+          <span class="text-[11px] font-semibold text-white mt-1">Formula 1</span>
+        </button>
+
+        <!-- Formula E (ID: 4371) -->
+        <button data-league-id="4371" data-series-key="fe" class="series-tab shrink-0 flex flex-col items-center justify-center px-4 py-2 rounded-xl hover:bg-white/5 transition-all">
+          <span class="font-display font-extrabold italic text-lg tracking-tighter text-sky-400 leading-none">FE</span>
+          <span class="text-[11px] font-medium text-gray-400 mt-1">Formula E</span>
+        </button>
+
+        <!-- FIA WEC (ID: 4413) -->
+        <button data-league-id="4413" data-series-key="wec" class="series-tab shrink-0 flex flex-col items-center justify-center px-4 py-2 rounded-xl hover:bg-white/5 transition-all">
+          <span class="font-display font-extrabold italic text-lg tracking-tighter text-emerald-400 leading-none">WEC</span>
+          <span class="text-[11px] font-medium text-gray-400 mt-1">FIA WEC</span>
+        </button>
+
+        <!-- MotoGP (ID: 4407) -->
+        <button data-league-id="4407" data-series-key="motogp" class="series-tab shrink-0 flex flex-col items-center justify-center px-4 py-2 rounded-xl hover:bg-white/5 transition-all">
+          <span class="font-display font-extrabold italic text-lg tracking-tighter text-rose-500 leading-none">MotoGP</span>
+          <span class="text-[11px] font-medium text-gray-400 mt-1">MotoGP</span>
+        </button>
+
+        <!-- NASCAR (ID: 4393) -->
+        <button data-league-id="4393" data-series-key="nascar" class="series-tab shrink-0 flex flex-col items-center justify-center px-4 py-2 rounded-xl hover:bg-white/5 transition-all">
+          <span class="font-display font-extrabold italic text-lg tracking-tighter text-amber-400 leading-none">NASCAR</span>
+          <span class="text-[11px] font-medium text-gray-400 mt-1">NASCAR</span>
+        </button>
+
+        <!-- INDYCAR (ID: 4373) -->
+        <button data-league-id="4373" data-series-key="indycar" class="series-tab shrink-0 flex flex-col items-center justify-center px-4 py-2 rounded-xl hover:bg-white/5 transition-all">
+          <span class="font-display font-extrabold italic text-lg tracking-tighter text-blue-400 leading-none">INDYCAR</span>
+          <span class="text-[11px] font-medium text-gray-400 mt-1">INDYCAR</span>
+        </button>
+
+        <!-- More Dropdown -->
+        <div class="relative shrink-0">
+          <button id="more-series-btn" class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-gray-300 hover:text-white hover:bg-white/5 transition-all">
+            <span>More</span>
+            <i class="fa-solid fa-chevron-down text-[10px]"></i>
+          </button>
+          <div id="more-series-menu" class="hidden absolute right-0 mt-2 w-56 rounded-xl bg-obsidian-850 border border-white/15 shadow-2xl py-2 z-50">
+            <div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-500">Additional Motorsport Hooks</div>
+            <button data-league-id="4372" data-series-key="wrc" class="more-league-item w-full text-left px-4 py-2 text-xs text-gray-200 hover:bg-f1red/20 hover:text-white flex items-center justify-between">
+              <span>WRC Rally Championship</span>
+              <span class="text-[10px] text-gray-500">ID: 4372</span>
+            </button>
+            <button data-league-id="4409" data-series-key="superbikes" class="more-league-item w-full text-left px-4 py-2 text-xs text-gray-200 hover:bg-f1red/20 hover:text-white flex items-center justify-between">
+              <span>World Superbikes</span>
+              <span class="text-[10px] text-gray-500">ID: 4409</span>
+            </button>
+            <button data-league-id="4484" data-series-key="dtm" class="more-league-item w-full text-left px-4 py-2 text-xs text-gray-200 hover:bg-f1red/20 hover:text-white flex items-center justify-between">
+              <span>DTM Touring Cars</span>
+              <span class="text-[10px] text-gray-500">ID: 4484</span>
+            </button>
+            <div class="border-t border-white/10 my-1"></div>
+            <button id="discover-leagues-btn" class="w-full text-left px-4 py-2 text-xs text-emerald-400 hover:bg-emerald-500/10 flex items-center gap-2">
+              <i class="fa-solid fa-satellite-dish"></i>
+              <span>Sync All Motorsport Leagues</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Status: Live Indicator + Date & UTC Clock -->
+      <div class="hidden sm:flex items-center gap-4 text-xs">
+        <div class="flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-live-dot"></span>
+          <span class="font-semibold text-emerald-400">Live</span>
+        </div>
+        <div class="text-gray-400 font-medium" id="header-utc-date">Sat, 28 Nov 2026</div>
+        <div class="font-mono font-semibold text-gray-200 bg-white/5 px-2.5 py-1 rounded-lg border border-white/10" id="header-utc-clock">04:24:00 UTC</div>
+      </div>
+    </header>
+
+    <!-- LOADING / API HOOK NOTIFICATION BANNER -->
+    <div id="hook-toast" class="hidden mx-4 lg:mx-6 mt-3 px-4 py-2 rounded-xl bg-obsidian-800 border border-f1red/40 flex items-center justify-between text-xs">
+      <div class="flex items-center gap-2.5">
+        <i class="fa-solid fa-circle-notch fa-spin text-f1red"></i>
+        <span id="hook-toast-msg" class="text-gray-200 font-medium">Querying TheSportsDB v1 endpoints...</span>
+      </div>
+      <span class="font-mono text-[11px] text-gray-400" id="hook-toast-endpoint">eventsnextleague.php?id=4370</span>
+    </div>
+
+    <!-- MAIN DASHBOARD CONTENT CONTAINER -->
+    <main class="flex-1 p-4 lg:p-6 space-y-5 max-w-[1600px] w-full mx-auto">
+
+      <!-- ========================================================= -->
+      <!-- VIEW 1: PRIMARY BENTO GRID OVERVIEW                       -->
+      <!-- ========================================================= -->
+      <div id="view-overview" class="space-y-5">
+        
+        <!-- ROW 1: HERO BANNER (8 cols) + CHAMPIONSHIP STANDINGS (4 cols) -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+          
+          <!-- 1. HERO BANNER CARD -->
+          <section class="xl:col-span-8 bento-card rounded-2xl relative overflow-hidden min-h-[270px] flex flex-col justify-between p-6">
+            <!-- Dramatic Motorsport Car Background Overlay -->
+            <div class="absolute inset-0 z-0">
+              <img 
+                id="hero-bg-image"
+                src="https://images.unsplash.com/photo-1541447271487-09612b3f49f7?auto=format&fit=crop&w=1400&q=80" 
+                onerror="this.src='https://placehold.co/1200x450/13161d/e10600?text=GRAND+PRIX+NIGHT+CIRCUIT'"
+                alt="Grand Prix Night Race" 
+                class="w-full h-full object-cover object-center opacity-55 scale-105 transition-transform duration-700"
+              />
+              <!-- Multi-stop Obsidian & Crimson Track Lighting Vignette -->
+              <div class="absolute inset-0 bg-gradient-to-r from-[#090a0d] via-[#090a0d]/85 to-transparent"></div>
+              <div class="absolute inset-0 bg-gradient-to-t from-[#090a0d] via-transparent to-[#090a0d]/50"></div>
+              <!-- Racing Red Curbs Accent Streak -->
+              <div class="absolute bottom-0 right-0 w-2/3 h-1.5 bg-gradient-to-r from-transparent via-f1red to-white opacity-90"></div>
+            </div>
+
+            <!-- Hero Top Row: LIVE Badge & Series Tag -->
+            <div class="relative z-10 flex flex-wrap items-center gap-3">
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-f1red text-white font-bold text-xs tracking-wider uppercase shadow-lg shadow-f1red/40">
+                <span class="w-1.5 h-1.5 rounded-full bg-white animate-ping"></span>
+                LIVE
+              </span>
+              <div class="flex items-center gap-2 text-xs font-bold tracking-widest uppercase text-gray-200">
+                <span class="w-2.5 h-3.5 bg-f1red inline-block -skew-x-12 rounded-xs"></span>
+                <span id="hero-series-name">FORMULA 1</span>
+              </div>
+              <span id="hero-source-pill" class="ml-auto text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-black/50 border border-white/10 text-gray-400">
+                Hook: eventsnextleague
+              </span>
+            </div>
+
+            <!-- Hero Middle Row: Flag + Event Title + Venue -->
+            <div class="relative z-10 my-4 flex items-center gap-4 sm:gap-5">
+              <!-- Country Flag Box -->
+              <div id="hero-flag-box" class="w-20 h-14 sm:w-24 sm:h-16 rounded-xl overflow-hidden border border-white/20 shadow-2xl shrink-0 bg-emerald-800 flex items-center justify-center">
+                <img id="hero-flag-img" src="https://flagcdn.com/w160/sa.png" onerror="this.src='https://placehold.co/160x100/006c35/ffffff?text=SA'" alt="Country Flag" class="w-full h-full object-cover" />
+              </div>
+              <div>
+                <h1 id="hero-event-title" class="font-display font-extrabold italic text-3xl sm:text-4xl lg:text-[42px] text-white leading-[1.05] tracking-tight drop-shadow">
+                  Saudi Arabian<br/>Grand Prix
+                </h1>
+                <p id="hero-circuit-subtitle" class="text-sm sm:text-base text-gray-300 font-medium mt-1.5">
+                  Jeddah Corniche Circuit
+                </p>
+              </div>
+            </div>
+
+            <!-- Hero Bottom Row: Live Countdown & Lap Counter -->
+            <div class="relative z-10 flex flex-wrap items-center gap-6 sm:gap-10 pt-2">
+              <!-- Race Start Countdown -->
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-full bg-f1red/20 border border-f1red/50 flex items-center justify-center text-f1red">
+                  <i class="fa-solid fa-stopwatch text-base"></i>
+                </div>
+                <div>
+                  <div class="text-[10px] font-bold uppercase tracking-widest text-gray-400">RACE START</div>
+                  <div id="hero-countdown" class="font-display font-bold text-2xl sm:text-3xl text-white tracking-wider leading-none mt-0.5">
+                    00:27:43
+                  </div>
+                </div>
+              </div>
+
+              <!-- Lap Counter -->
+              <div class="border-l border-white/15 pl-6">
+                <div class="text-[10px] font-bold uppercase tracking-widest text-gray-400">LAP</div>
+                <div class="font-display font-bold text-2xl sm:text-3xl text-white tracking-wider leading-none mt-0.5">
+                  <span id="hero-current-lap">12</span> <span class="text-gray-500 text-xl">/ <span id="hero-total-laps">50</span></span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. CHAMPIONSHIP STANDINGS CARD -->
+          <section class="xl:col-span-4 bento-card rounded-2xl p-5 flex flex-col justify-between">
+            <div>
+              <!-- Header + Toggle Tabs -->
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <div class="flex items-center gap-2">
+                  <i class="fa-solid fa-trophy text-amber-400 text-sm"></i>
+                  <h2 class="font-display font-bold text-sm tracking-wider uppercase text-white">Championship Standings</h2>
+                </div>
+                <div class="inline-flex rounded-lg bg-black/50 p-0.5 border border-white/10">
+                  <button id="tab-drivers" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-f1red text-white transition-all">
+                    Drivers
+                  </button>
+                  <button id="tab-constructors" class="px-2.5 py-1 rounded-md text-xs font-semibold text-gray-400 hover:text-white transition-all">
+                    Constructors
+                  </button>
+                </div>
+              </div>
+
+              <!-- Table Header -->
+              <div class="grid grid-cols-12 text-[10px] font-bold uppercase tracking-wider text-gray-500 pb-2 border-b border-white/10 px-1">
+                <div class="col-span-2">POS</div>
+                <div class="col-span-5" id="standings-col-entity">DRIVER</div>
+                <div class="col-span-3" id="standings-col-team">TEAM</div>
+                <div class="col-span-2 text-right">PTS</div>
+              </div>
+
+              <!-- Standings Rows -->
+              <div id="standings-list" class="divide-y divide-white/5 mt-1">
+                <!-- Dynamically rendered via JS -->
+              </div>
+            </div>
+
+            <div class="mt-3 pt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-gray-500">
+              <span>Endpoint: <code class="text-gray-400">lookuptable.php</code></span>
+              <button onclick="switchView('standings')" class="text-gray-300 hover:text-f1red font-medium transition-colors">
+                Full Table <i class="fa-solid fa-arrow-right text-[10px] ml-0.5"></i>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <!-- ROW 2: UPCOMING RACES (4 cols) + LIVE TELEMETRY (4 cols) + LATEST RESULTS (4 cols) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          
+          <!-- 3. UPCOMING RACES CARD -->
+          <section class="lg:col-span-4 bento-card rounded-2xl p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2">
+                  <i class="fa-regular fa-calendar-days text-gray-300 text-sm"></i>
+                  <h2 class="font-display font-bold text-sm tracking-wider uppercase text-white">Upcoming Races</h2>
+                </div>
+                <button onclick="switchView('calendar')" class="text-xs font-medium text-sky-400 hover:text-sky-300 transition-colors">
+                  View Calendar <i class="fa-solid fa-arrow-right text-[10px] ml-1"></i>
+                </button>
+              </div>
+
+              <div id="upcoming-races-list" class="space-y-3">
+                <!-- Populated by eventsnextleague.php hook -->
+              </div>
+            </div>
+          </section>
+
+          <!-- 4. LIVE TELEMETRY CARD -->
+          <section class="lg:col-span-4 bento-card rounded-2xl p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                  <i class="fa-solid fa-wave-square text-f1red text-sm"></i>
+                  <h2 class="font-display font-bold text-sm tracking-wider uppercase text-white">Live Telemetry</h2>
+                </div>
+                <span class="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
+                  CAR #1 • 60Hz
+                </span>
+              </div>
+
+              <!-- 3 Circular SVG Gauges: SPEED, THROTTLE, BRAKE -->
+              <div class="grid grid-cols-3 gap-2 my-2">
+                <!-- Gauge 1: SPEED -->
+                <div class="flex flex-col items-center">
+                  <div class="relative w-24 h-24 flex items-center justify-center">
+                    <svg class="w-full h-full -rotate-[225deg]" viewBox="0 0 100 100">
+                      <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="8" stroke-dasharray="188.5 251.3" stroke-linecap="round" />
+                      <circle id="gauge-speed-arc" class="gauge-arc" cx="50" cy="50" r="40" fill="none" stroke="#e10600" stroke-width="8" stroke-dasharray="188.5 251.3" stroke-dashoffset="35" stroke-linecap="round" />
+                    </svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center pt-1">
+                      <span id="telemetry-speed-val" class="font-display font-extrabold text-2xl text-white leading-none">312</span>
+                      <span class="text-[9px] font-bold tracking-wider text-gray-400 mt-0.5">KM/H</span>
+                      <span class="text-[9px] font-bold tracking-widest text-gray-300 mt-1">SPEED</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Gauge 2: THROTTLE -->
+                <div class="flex flex-col items-center">
+                  <div class="relative w-24 h-24 flex items-center justify-center">
+                    <svg class="w-full h-full -rotate-[225deg]" viewBox="0 0 100 100">
+                      <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="8" stroke-dasharray="188.5 251.3" stroke-linecap="round" />
+                      <circle id="gauge-throttle-arc" class="gauge-arc" cx="50" cy="50" r="40" fill="none" stroke="#22c55e" stroke-width="8" stroke-dasharray="188.5 251.3" stroke-dashoffset="52" stroke-linecap="round" />
+                    </svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center pt-1">
+                      <span id="telemetry-throttle-val" class="font-display font-extrabold text-2xl text-white leading-none">72%</span>
+                      <span class="text-[9px] font-bold tracking-widest text-gray-300 mt-2">THROTTLE</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Gauge 3: BRAKE -->
+                <div class="flex flex-col items-center">
+                  <div class="relative w-24 h-24 flex items-center justify-center">
+                    <svg class="w-full h-full -rotate-[225deg]" viewBox="0 0 100 100">
+                      <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="8" stroke-dasharray="188.5 251.3" stroke-linecap="round" />
+                      <circle id="gauge-brake-arc" class="gauge-arc" cx="50" cy="50" r="40" fill="none" stroke="#0ea5e9" stroke-width="8" stroke-dasharray="188.5 251.3" stroke-dashoffset="154" stroke-linecap="round" />
+                    </svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center pt-1">
+                      <span id="telemetry-brake-val" class="font-display font-extrabold text-2xl text-white leading-none">18%</span>
+                      <span class="text-[9px] font-bold tracking-widest text-gray-300 mt-2">BRAKE</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Legend -->
+              <div class="flex items-center justify-center gap-4 text-[11px] font-medium text-gray-400 mb-1">
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-f1red"></span> Speed</span>
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Throttle</span>
+              </div>
+            </div>
+
+            <!-- Real-Time Dual-Line Telemetry Canvas -->
+            <div class="w-full h-24 rounded-xl bg-black/40 border border-white/5 p-1.5 relative">
+              <canvas id="telemetry-canvas" class="w-full h-full block"></canvas>
+            </div>
+          </section>
+
+          <!-- 5. LATEST RESULTS CARD -->
+          <section class="lg:col-span-4 bento-card rounded-2xl p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                  <i class="fa-solid fa-trophy text-gray-300 text-sm"></i>
+                  <h2 class="font-display font-bold text-sm tracking-wider uppercase text-white">Latest Results</h2>
+                </div>
+                <button onclick="switchView('results')" class="text-xs font-medium text-sky-400 hover:text-sky-300 transition-colors">
+                  View All <i class="fa-solid fa-arrow-right text-[10px] ml-1"></i>
+                </button>
+              </div>
+              <div id="latest-results-subtitle" class="text-[11px] text-gray-400 mb-2.5 truncate">
+                Last Event: Japanese Grand Prix • Suzuka
+              </div>
+
+              <div id="latest-results-list" class="divide-y divide-white/5">
+                <!-- Populated by eventspastleague.php hook -->
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- ROW 3: RACE CALENDAR SEASON (8 cols) + KEY INFORMATION (4 cols) -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+          
+          <!-- 6. RACE CALENDAR CARD -->
+          <section class="xl:col-span-8 bento-card rounded-2xl p-5">
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-2">
+                <i class="fa-regular fa-calendar text-gray-300 text-sm"></i>
+                <h2 id="calendar-card-title" class="font-display font-bold text-sm tracking-wider uppercase text-white">Race Calendar 2025 / Season</h2>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button id="cal-scroll-left" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 flex items-center justify-center text-gray-300 transition-colors">
+                  <i class="fa-solid fa-chevron-left text-xs"></i>
+                </button>
+                <button id="cal-scroll-right" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 flex items-center justify-center text-gray-300 transition-colors">
+                  <i class="fa-solid fa-chevron-right text-xs"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Horizontal Scrollable Track Cards -->
+            <div id="calendar-track-strip" class="flex items-stretch gap-3.5 overflow-x-auto pb-2 scroll-smooth">
+              <!-- Populated dynamically with custom SVG circuits -->
+            </div>
+          </section>
+
+          <!-- 7. KEY INFORMATION CARD -->
+          <section class="xl:col-span-4 bento-card rounded-2xl p-5 flex items-center justify-between gap-4">
+            <div class="flex-1 space-y-2.5">
+              <div class="flex items-center gap-2 mb-3">
+                <span class="w-4 h-4 rounded-full bg-white text-obsidian-950 font-bold text-[10px] flex items-center justify-center">i</span>
+                <h2 class="font-display font-bold text-sm tracking-wider uppercase text-white">Key Information</h2>
+              </div>
+
+              <div class="grid grid-cols-2 gap-y-2 text-xs">
+                <span class="text-gray-400">Session</span>
+                <span id="info-session" class="font-bold text-white">Race</span>
+
+                <span class="text-gray-400">Laps</span>
+                <span id="info-laps" class="font-bold text-white">50</span>
+
+                <span class="text-gray-400">Circuit Length</span>
+                <span id="info-length" class="font-bold text-white">6.174 km</span>
+
+                <span class="text-gray-400">Lap Record</span>
+                <div>
+                  <div id="info-record" class="font-bold text-white">1:30.734</div>
+                  <div id="info-record-holder" class="text-[10px] text-gray-500">(Verstappen, 2024)</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Series Emblem Branding -->
+            <div class="shrink-0 flex flex-col items-center justify-center pl-4 border-l border-white/10 text-center max-w-[130px]">
+              <div id="key-info-logo" class="font-display font-black italic text-5xl tracking-tighter text-f1red leading-none select-none">
+                F1
+              </div>
+              <div id="key-info-series-title" class="font-bold text-xs text-white mt-2">Formula 1®</div>
+              <div id="key-info-tagline" class="text-[10px] text-gray-400 leading-tight mt-0.5">A global phenomenon</div>
+            </div>
+          </section>
+
+        </div>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- VIEW 2: SECONDARY VIEWS (Events, Standings, API Inspector)-->
+      <!-- ========================================================= -->
+      <div id="view-secondary" class="hidden space-y-5">
+        <div class="bento-card rounded-2xl p-6">
+          <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/10">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-widest text-f1red" id="secondary-view-kicker">LIVE SPORTSDB DATA FEED</span>
+              <h2 class="font-display font-extrabold text-2xl sm:text-3xl text-white uppercase mt-0.5" id="secondary-view-title">Events & Schedule</h2>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="refreshCurrentLeagueData()" class="px-3.5 py-2 rounded-xl bg-f1red hover:bg-f1red-dark text-white text-xs font-semibold flex items-center gap-2 transition-all">
+                <i class="fa-solid fa-rotate"></i> Re-Trigger API Hooks
+              </button>
+              <button onclick="switchView('overview')" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold">
+                Back to Overview
+              </button>
+            </div>
+          </div>
+
+          <div id="secondary-view-content" class="mt-5">
+            <!-- Dynamically populated depending on active sidebar tab -->
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- JAVASCRIPT: SportsDBService, Telemetry Engine & UI Render -->
+  <!-- ========================================================= -->
+  <script>
+    /**
+     * Modular Service Class wrapping TheSportsDB v1 Free API ('3')
+     * Endpoints supported:
+     * - eventsnextleague.php?id={leagueId}
+     * - eventspastleague.php?id={leagueId}
+     * - lookuptable.php?l={leagueId}&s={season}
+     * - lookupleague.php?id={leagueId}
+     * - search_all_leagues.php?s=Motorsport
+     */
+    class SportsDBService {
+      constructor(apiKey = '3') {
+        this.apiKey = apiKey;
+        this.baseUrl = `https://www.thesportsdb.com/api/v1/json/${this.apiKey}`;
+        this.lastResponses = {};
+        this.cache = new Map();
+      }
+
+      async _fetchEndpoint(endpointPath, hookName) {
+        const url = `${this.baseUrl}/${endpointPath}`;
+        updateHookBanner(true, `Fetching ${hookName}...`, endpointPath);
+
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 6500);
+
+          const response = await fetch(url, { signal: controller.signal });
+          clearTimeout(timeoutId);
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status} from ${endpointPath}`);
+          }
+
+          const data = await response.json();
+          this.lastResponses[hookName] = {
+            url,
+            timestamp: new Date().toISOString(),
+            status: 'LIVE_API_OK',
+            payload: data
+          };
+
+          setApiStatus('connected', `Live API • ${hookName}`);
+          return data;
+        } catch (err) {
+          console.warn(`[SportsDBService] Fallback triggered for ${endpointPath}:`, err.message);
+          this.lastResponses[hookName] = {
+            url,
+            timestamp: new Date().toISOString(),
+            status: 'FALLBACK_USED',
+            error: err.message
+          };
+          setApiStatus('fallback', 'Hybrid Mode (API + Cache)');
+          return null;
+        } finally {
+          setTimeout(() => updateHookBanner(false), 900);
+        }
+      }
+
+      /** Hook 1: Fetch Upcoming Events for League */
+      async fetchUpcomingEvents(leagueId) {
+        return await this._fetchEndpoint(`eventsnextleague.php?id=${leagueId}`, 'fetchUpcomingEvents');
+      }
+
+      /** Hook 2: Fetch Past Events & Results for League */
+      async fetchPastEvents(leagueId) {
+        return await this._fetchEndpoint(`eventspastleague.php?id=${leagueId}`, 'fetchPastEvents');
+      }
+
+      /** Hook 3: Fetch Championship Standings Table */
+      async fetchStandings(leagueId, season = '2025') {
+        return await this._fetchEndpoint(`lookuptable.php?l=${leagueId}&s=${season}`, 'fetchStandings');
+      }
+
+      /** Hook 4: Fetch League Metadata & Branding */
+      async fetchLeagueDetails(leagueId) {
+        return await this._fetchEndpoint(`lookupleague.php?id=${leagueId}`, 'fetchLeagueDetails');
+      }
+
+      /** Hook 5: Search All Motorsport Leagues */
+      async fetchAllMotorsportLeagues() {
+        return await this._fetchEndpoint(`search_all_leagues.php?s=Motorsport`, 'fetchAllMotorsportLeagues');
+      }
+    }
+
+    // =========================================================================
+    // RICH FALLBACK DATASET & CIRCUIT SVG PATH LIBRARY
+    // =========================================================================
+    const CIRCUIT_SVGS = {
+      jeddah: `<svg viewBox="0 0 140 50" class="w-full h-11 stroke-gray-300 fill-none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 36 C25 36, 45 32, 68 26 C85 21, 105 12, 124 10 C131 9, 132 16, 122 20 C105 26, 85 33, 62 38 C40 42, 18 43, 10 40 C6 38, 8 36, 12 36 Z"/></svg>`,
+      miami: `<svg viewBox="0 0 140 50" class="w-full h-11 stroke-gray-300 fill-none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 32 L52 32 L62 24 L82 24 L94 14 L125 14 C130 14, 130 22, 122 24 L96 28 L88 38 L42 38 L24 35 L15 32 Z"/></svg>`,
+      imola: `<svg viewBox="0 0 140 50" class="w-full h-11 stroke-gray-300 fill-none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 36 L44 33 L64 25 L88 26 L108 16 L126 14 L129 22 L114 31 L84 36 L48 39 L15 41 Z"/></svg>`,
+      monaco: `<svg viewBox="0 0 140 50" class="w-full h-11 stroke-gray-300 fill-none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 38 L52 32 L78 24 L106 14 L124 14 L122 22 L98 28 L72 34 L44 39 L16 38 Z"/></svg>`,
+      montreal: `<svg viewBox="0 0 140 50" class="w-full h-11 stroke-gray-300 fill-none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 26 L26 16 L54 18 L86 24 L118 28 L126 35 L112 38 L78 32 L44 26 L22 33 L14 26 Z"/></svg>`,
+      suzuka: `<svg viewBox="0 0 140 50" class="w-full h-11 stroke-gray-300 fill-none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 34 C25 18, 45 18, 65 28 C85 38, 108 38, 124 26 C132 18, 118 10, 102 18 C85 26, 65 34, 42 38 C24 41, 10 39, 14 34 Z"/></svg>`
+    };
+
+    const SERIES_CONFIG = {
+      '4370': {
+        key: 'f1',
+        name: 'FORMULA 1',
+        displayTitle: 'Formula 1®',
+        tagline: 'A global phenomenon',
+        logoColor: '#e10600',
+        heroBg: 'https://images.unsplash.com/photo-1541447271487-09612b3f49f7?auto=format&fit=crop&w=1400&q=80',
+        featuredEvent: {
+          title: 'Saudi Arabian Grand Prix',
+          circuit: 'Jeddah Corniche Circuit',
+          countryCode: 'sa',
+          laps: 50,
+          currentLap: 12,
+          session: 'Race',
+          length: '6.174 km',
+          record: '1:30.734',
+          recordHolder: '(Verstappen, 2024)'
+        },
+        drivers: [
+          { pos: 1, name: 'M. Verstappen', team: 'Red Bull', color: '#3671C6', badge: 'RB', pts: 112 },
+          { pos: 2, name: 'L. Norris', team: 'McLaren', color: '#FF8000', badge: 'MCL', pts: 101 },
+          { pos: 3, name: 'C. Leclerc', team: 'Ferrari', color: '#E8002D', badge: 'FER', pts: 78 },
+          { pos: 4, name: 'O. Piastri', team: 'McLaren', color: '#FF8000', badge: 'MCL', pts: 74 },
+          { pos: 5, name: 'G. Russell', team: 'Mercedes', color: '#27F4D2', badge: 'MER', pts: 69 }
+        ],
+        constructors: [
+          { pos: 1, name: 'McLaren Formula 1', team: 'Mercedes PU', color: '#FF8000', badge: 'MCL', pts: 175 },
+          { pos: 2, name: 'Red Bull Racing', team: 'Honda RBPT', color: '#3671C6', badge: 'RBR', pts: 148 },
+          { pos: 3, name: 'Scuderia Ferrari', team: 'Ferrari PU', color: '#E8002D', badge: 'FER', pts: 139 },
+          { pos: 4, name: 'Mercedes-AMG', team: 'Mercedes PU', color: '#27F4D2', badge: 'MER', pts: 118 },
+          { pos: 5, name: 'Aston Martin', team: 'Mercedes PU', color: '#229971', badge: 'AMR', pts: 54 }
+        ],
+        upcoming: [
+          { name: 'Saudi Arabian Grand Prix', city: 'Jeddah', month: 'APR', day: '26', status: 'LIVE', cc: 'sa' },
+          { name: 'Miami Grand Prix', city: 'Miami', month: 'MAY', day: '04', status: 'UPCOMING', cc: 'us' },
+          { name: 'Emilia Romagna Grand Prix', city: 'Imola', month: 'MAY', day: '18', status: 'UPCOMING', cc: 'it' }
+        ],
+        latestResults: [
+          { pos: 1, name: 'M. Verstappen', team: 'Red Bull', color: '#3671C6', badge: 'RB', time: '1:34.742' },
+          { pos: 2, name: 'L. Norris', team: 'McLaren', color: '#FF8000', badge: 'MCL', time: '+0.021' },
+          { pos: 3, name: 'C. Leclerc', team: 'Ferrari', color: '#E8002D', badge: 'FER', time: '+0.447' },
+          { pos: 4, name: 'O. Piastri', team: 'McLaren', color: '#FF8000', badge: 'MCL', time: '+0.589' },
+          { pos: 5, name: 'G. Russell', team: 'Mercedes', color: '#27F4D2', badge: 'MER', time: '+0.760' }
+        ],
+        calendar: [
+          { dateRange: 'APR 26–27', country: 'Saudi Arabia', cc: 'sa', svg: 'jeddah', live: true },
+          { dateRange: 'MAY 04', country: 'Miami', cc: 'us', svg: 'miami', live: false },
+          { dateRange: 'MAY 18', country: 'Imola', cc: 'it', svg: 'imola', live: false },
+          { dateRange: 'JUN 01', country: 'Monaco', cc: 'mc', svg: 'monaco', live: false },
+          { dateRange: 'JUN 15', country: 'Montreal', cc: 'ca', svg: 'montreal', live: false }
+        ]
+      },
+      '4371': {
+        key: 'fe',
+        name: 'FORMULA E',
+        displayTitle: 'ABB Formula E',
+        tagline: 'Electric Street Racing',
+        logoColor: '#00a3e0',
+        heroBg: 'https://images.unsplash.com/photo-1517524008697-84bbe3c3fd98?auto=format&fit=crop&w=1400&q=80',
+        featuredEvent: {
+          title: 'Monaco E-Prix',
+          circuit: 'Circuit de Monaco',
+          countryCode: 'mc',
+          laps: 29,
+          currentLap: 14,
+          session: 'E-Prix Race',
+          length: '3.337 km',
+          record: '1:28.736',
+          recordHolder: '(Evans, 2024)'
+        },
+        drivers: [
+          { pos: 1, name: 'O. Rowland', team: 'Nissan', color: '#C3002F', badge: 'NIS', pts: 94 },
+          { pos: 2, name: 'P. Wehrlein', team: 'Porsche', color: '#D5001C', badge: 'POR', pts: 88 },
+          { pos: 3, name: 'M. Evans', team: 'Jaguar', color: '#005A2B', badge: 'JAG', pts: 79 },
+          { pos: 4, name: 'A. da Costa', team: 'Porsche', color: '#D5001C', badge: 'POR', pts: 67 },
+          { pos: 5, name: 'J. Dennis', team: 'Andretti', color: '#E10600', badge: 'AND', pts: 61 }
+        ],
+        constructors: [
+          { pos: 1, name: 'TAG Heuer Porsche', team: 'Porsche 99X', color: '#D5001C', badge: 'POR', pts: 155 },
+          { pos: 2, name: 'Nissan Formula E', team: 'Nissan e-4ORCE', color: '#C3002F', badge: 'NIS', pts: 132 },
+          { pos: 3, name: 'Jaguar TCS Racing', team: 'Jaguar I-Type', color: '#005A2B', badge: 'JAG', pts: 121 },
+          { pos: 4, name: 'Andretti Formula E', team: 'Porsche 99X', color: '#E10600', badge: 'AND', pts: 98 },
+          { pos: 5, name: 'DS Penske', team: 'DS E-TENSE', color: '#C5A059', badge: 'DSP', pts: 84 }
+        ],
+        upcoming: [
+          { name: 'Monaco E-Prix', city: 'Monte Carlo', month: 'MAY', day: '03', status: 'LIVE', cc: 'mc' },
+          { name: 'Tokyo E-Prix', city: 'Tokyo Bay', month: 'MAY', day: '17', status: 'UPCOMING', cc: 'jp' },
+          { name: 'Shanghai E-Prix', city: 'Shanghai', month: 'MAY', day: '31', status: 'UPCOMING', cc: 'cn' }
+        ],
+        latestResults: [
+          { pos: 1, name: 'P. Wehrlein', team: 'Porsche', color: '#D5001C', badge: 'POR', time: '1:29.112' },
+          { pos: 2, name: 'O. Rowland', team: 'Nissan', color: '#C3002F', badge: 'NIS', time: '+0.194' },
+          { pos: 3, name: 'M. Evans', team: 'Jaguar', color: '#005A2B', badge: 'JAG', time: '+0.512' },
+          { pos: 4, name: 'N. Cassidy', team: 'Jaguar', color: '#005A2B', badge: 'JAG', time: '+0.830' },
+          { pos: 5, name: 'S. Vandoorne', team: 'Maserati', color: '#0C2340', badge: 'MAS', time: '+1.105' }
+        ],
+        calendar: [
+          { dateRange: 'MAY 03–04', country: 'Monaco', cc: 'mc', svg: 'monaco', live: true },
+          { dateRange: 'MAY 17', country: 'Tokyo', cc: 'jp', svg: 'suzuka', live: false },
+          { dateRange: 'MAY 31', country: 'Shanghai', cc: 'cn', svg: 'jeddah', live: false },
+          { dateRange: 'JUN 21', country: 'Jakarta', cc: 'id', svg: 'miami', live: false },
+          { dateRange: 'JUL 12', country: 'Berlin', cc: 'de', svg: 'imola', live: false }
+        ]
+      },
+      '4413': {
+        key: 'wec',
+        name: 'FIA WEC',
+        displayTitle: 'FIA WEC',
+        tagline: 'World Endurance Championship',
+        logoColor: '#10b981',
+        heroBg: 'https://images.unsplash.com/photo-1532906619279-a4b7267faa66?auto=format&fit=crop&w=1400&q=80',
+        featuredEvent: {
+          title: '6 Hours of Spa-Francorchamps',
+          circuit: 'Circuit de Spa-Francorchamps',
+          countryCode: 'be',
+          laps: 168,
+          currentLap: 74,
+          session: '6H Endurance',
+          length: '7.004 km',
+          record: '2:01.298',
+          recordHolder: '(Ferrari 499P, 2024)'
+        },
+        drivers: [
+          { pos: 1, name: 'A. Pier Guidi', team: 'Ferrari AF Corse', color: '#E8002D', badge: 'FER', pts: 92 },
+          { pos: 2, name: 'K. Estre', team: 'Porsche Penske', color: '#D5001C', badge: 'POR', pts: 85 },
+          { pos: 3, name: 'K. Kobayashi', team: 'Toyota Gazoo', color: '#EB0A1E', badge: 'TOY', pts: 76 },
+          { pos: 4, name: 'A. Fuoco', team: 'Ferrari AF Corse', color: '#E8002D', badge: 'FER', pts: 71 },
+          { pos: 5, name: 'A. Lynn', team: 'Cadillac Hertz', color: '#F59E0B', badge: 'CAD', pts: 58 }
+        ],
+        constructors: [
+          { pos: 1, name: 'Ferrari AF Corse', team: 'Hypercar', color: '#E8002D', badge: 'FER', pts: 163 },
+          { pos: 2, name: 'Porsche Penske', team: 'Hypercar', color: '#D5001C', badge: 'POR', pts: 141 },
+          { pos: 3, name: 'Toyota Gazoo Racing', team: 'Hypercar', color: '#EB0A1E', badge: 'TOY', pts: 129 },
+          { pos: 4, name: 'BMW M Team WRT', team: 'Hypercar', color: '#1C69D4', badge: 'BMW', pts: 88 },
+          { pos: 5, name: 'Alpine Endurance', team: 'Hypercar', color: '#0090FF', badge: 'ALP', pts: 64 }
+        ],
+        upcoming: [
+          { name: '6 Hours of Spa', city: 'Spa-Francorchamps', month: 'MAY', day: '10', status: 'LIVE', cc: 'be' },
+          { name: '24 Hours of Le Mans', city: 'Circuit de la Sarthe', month: 'JUN', day: '14', status: 'UPCOMING', cc: 'fr' },
+          { name: '6 Hours of São Paulo', city: 'Interlagos', month: 'JUL', day: '13', status: 'UPCOMING', cc: 'br' }
+        ],
+        latestResults: [
+          { pos: 1, name: 'Ferrari #51', team: 'Ferrari AF Corse', color: '#E8002D', badge: 'FER', time: '6:00:14.2' },
+          { pos: 2, name: 'Porsche #6', team: 'Porsche Penske', color: '#D5001C', badge: 'POR', time: '+4.812' },
+          { pos: 3, name: 'Toyota #7', team: 'Toyota Gazoo', color: '#EB0A1E', badge: 'TOY', time: '+12.409' },
+          { pos: 4, name: 'Ferrari #50', team: 'Ferrari AF Corse', color: '#E8002D', badge: 'FER', time: '+19.044' },
+          { pos: 5, name: 'Cadillac #12', team: 'Cadillac Hertz', color: '#F59E0B', badge: 'CAD', time: '+34.210' }
+        ],
+        calendar: [
+          { dateRange: 'MAY 10', country: 'Belgium', cc: 'be', svg: 'imola', live: true },
+          { dateRange: 'JUN 14–15', country: 'Le Mans', cc: 'fr', svg: 'jeddah', live: false },
+          { dateRange: 'JUL 13', country: 'Brazil', cc: 'br', svg: 'montreal', live: false },
+          { dateRange: 'SEP 07', country: 'Austin', cc: 'us', svg: 'miami', live: false },
+          { dateRange: 'SEP 28', country: 'Fuji', cc: 'jp', svg: 'suzuka', live: false }
+        ]
+      },
+      '4407': {
+        key: 'motogp',
+        name: 'MOTOGP',
+        displayTitle: 'MotoGP™',
+        tagline: 'Premier Two-Wheel Racing',
+        logoColor: '#f43f5e',
+        heroBg: 'https://images.unsplash.com/photo-1568772585407-9361f9bf3a87?auto=format&fit=crop&w=1400&q=80',
+        featuredEvent: {
+          title: 'Spanish Motorcycle Grand Prix',
+          circuit: 'Circuito de Jerez',
+          countryCode: 'es',
+          laps: 25,
+          currentLap: 9,
+          session: 'Grand Prix',
+          length: '4.423 km',
+          record: '1:36.025',
+          recordHolder: '(Bagnaia, 2024)'
+        },
+        drivers: [
+          { pos: 1, name: 'M. Márquez', team: 'Ducati Lenovo', color: '#CC0000', badge: 'DUC', pts: 123 },
+          { pos: 2, name: 'A. Márquez', team: 'Gresini Racing', color: '#60A5FA', badge: 'GRE', pts: 106 },
+          { pos: 3, name: 'F. Bagnaia', team: 'Ducati Lenovo', color: '#CC0000', badge: 'DUC', pts: 97 },
+          { pos: 4, name: 'F. Morbidelli', team: 'VR46 Racing', color: '#EAB308', badge: 'VR46', pts: 78 },
+          { pos: 5, name: 'P. Acosta', team: 'Red Bull KTM', color: '#FF6600', badge: 'KTM', pts: 64 }
+        ],
+        constructors: [
+          { pos: 1, name: 'Ducati Corse', team: 'Desmosedici GP25', color: '#CC0000', badge: 'DUC', pts: 185 },
+          { pos: 2, name: 'Aprilia Racing', team: 'RS-GP25', color: '#10B981', badge: 'APR', pts: 112 },
+          { pos: 3, name: 'Red Bull KTM', team: 'RC16', color: '#FF6600', badge: 'KTM', pts: 104 },
+          { pos: 4, name: 'Monster Yamaha', team: 'YZR-M1', color: '#1D4ED8', badge: 'YAM', pts: 89 },
+          { pos: 5, name: 'Honda HRC', team: 'RC213V', color: '#F97316', badge: 'HON', pts: 71 }
+        ],
+        upcoming: [
+          { name: 'Spanish Grand Prix', city: 'Jerez', month: 'APR', day: '27', status: 'LIVE', cc: 'es' },
+          { name: 'French Grand Prix', city: 'Le Mans', month: 'MAY', day: '11', status: 'UPCOMING', cc: 'fr' },
+          { name: 'British Grand Prix', city: 'Silverstone', month: 'MAY', day: '25', status: 'UPCOMING', cc: 'gb' }
+        ],
+        latestResults: [
+          { pos: 1, name: 'M. Márquez', team: 'Ducati', color: '#CC0000', badge: 'DUC', time: '1:36.410' },
+          { pos: 2, name: 'F. Bagnaia', team: 'Ducati', color: '#CC0000', badge: 'DUC', time: '+0.145' },
+          { pos: 3, name: 'A. Márquez', team: 'Gresini', color: '#60A5FA', badge: 'GRE', time: '+0.612' },
+          { pos: 4, name: 'P. Acosta', team: 'KTM', color: '#FF6600', badge: 'KTM', time: '+1.028' },
+          { pos: 5, name: 'M. Bezzecchi', team: 'Aprilia', color: '#10B981', badge: 'APR', time: '+1.490' }
+        ],
+        calendar: [
+          { dateRange: 'APR 27', country: 'Spain', cc: 'es', svg: 'imola', live: true },
+          { dateRange: 'MAY 11', country: 'France', cc: 'fr', svg: 'montreal', live: false },
+          { dateRange: 'MAY 25', country: 'United Kingdom', cc: 'gb', svg: 'suzuka', live: false },
+          { dateRange: 'JUN 08', country: 'Aragón', cc: 'es', svg: 'jeddah', live: false },
+          { dateRange: 'JUN 22', country: 'Mugello', cc: 'it', svg: 'miami', live: false }
+        ]
+      },
+      '4393': {
+        key: 'nascar',
+        name: 'NASCAR CUP SERIES',
+        displayTitle: 'NASCAR Cup',
+        tagline: 'Stock Car Racing',
+        logoColor: '#fbbf24',
+        heroBg: 'https://images.unsplash.com/photo-1595435934249-5df7ed86e1c0?auto=format&fit=crop&w=1400&q=80',
+        featuredEvent: {
+          title: 'Jack Link’s 500',
+          circuit: 'Talladega Superspeedway',
+          countryCode: 'us',
+          laps: 188,
+          currentLap: 104,
+          session: 'Cup Race',
+          length: '4.280 km',
+          record: '44.270s',
+          recordHolder: '(Elliott, 2019)'
+        },
+        drivers: [
+          { pos: 1, name: 'W. Byron', team: 'Hendrick Motorsports', color: '#FACC15', badge: 'HMS', pts: 389 },
+          { pos: 2, name: 'K. Larson', team: 'Hendrick Motorsports', color: '#3B82F6', badge: 'HMS', pts: 372 },
+          { pos: 3, name: 'D. Hamlin', team: 'Joe Gibbs Racing', color: '#EF4444', badge: 'JGR', pts: 358 },
+          { pos: 4, name: 'C. Bell', team: 'Joe Gibbs Racing', color: '#F97316', badge: 'JGR', pts: 344 },
+          { pos: 5, name: 'T. Reddick', team: '23XI Racing', color: '#10B981', badge: '23XI', pts: 331 }
+        ],
+        constructors: [
+          { pos: 1, name: 'Chevrolet', team: 'Camaro ZL1', color: '#FACC15', badge: 'CHV', pts: 410 },
+          { pos: 2, name: 'Toyota', team: 'Camry XSE', color: '#EF4444', badge: 'TOY', pts: 392 },
+          { pos: 3, name: 'Ford', team: 'Mustang Dark Horse', color: '#2563EB', badge: 'FRD', pts: 378 }
+        ],
+        upcoming: [
+          { name: 'Jack Link’s 500', city: 'Talladega, AL', month: 'APR', day: '27', status: 'LIVE', cc: 'us' },
+          { name: 'Würth 400', city: 'Texas Motor Speedway', month: 'MAY', day: '04', status: 'UPCOMING', cc: 'us' },
+          { name: 'AdventHealth 400', city: 'Kansas Speedway', month: 'MAY', day: '11', status: 'UPCOMING', cc: 'us' }
+        ],
+        latestResults: [
+          { pos: 1, name: 'D. Hamlin', team: 'Joe Gibbs', color: '#EF4444', badge: 'JGR', time: '52.891' },
+          { pos: 2, name: 'W. Byron', team: 'Hendrick', color: '#FACC15', badge: 'HMS', time: '+0.044' },
+          { pos: 3, name: 'K. Larson', team: 'Hendrick', color: '#3B82F6', badge: 'HMS', time: '+0.118' },
+          { pos: 4, name: 'R. Blaney', team: 'Team Penske', color: '#E10600', badge: 'PEN', time: '+0.203' },
+          { pos: 5, name: 'C. Elliott', team: 'Hendrick', color: '#1D4ED8', badge: 'HMS', time: '+0.311' }
+        ],
+        calendar: [
+          { dateRange: 'APR 27', country: 'Talladega', cc: 'us', svg: 'monaco', live: true },
+          { dateRange: 'MAY 04', country: 'Texas', cc: 'us', svg: 'miami', live: false },
+          { dateRange: 'MAY 11', country: 'Kansas', cc: 'us', svg: 'montreal', live: false },
+          { dateRange: 'MAY 25', country: 'Charlotte', cc: 'us', svg: 'jeddah', live: false },
+          { dateRange: 'JUN 01', country: 'Nashville', cc: 'us', svg: 'imola', live: false }
+        ]
+      },
+      '4373': {
+        key: 'indycar',
+        name: 'NTT INDYCAR SERIES',
+        displayTitle: 'INDYCAR',
+        tagline: 'Fastest Open-Wheel Racing',
+        logoColor: '#38bdf8',
+        heroBg: 'https://images.unsplash.com/photo-1504817343863-5092a923803e?auto=format&fit=crop&w=1400&q=80',
+        featuredEvent: {
+          title: 'Children’s of Alabama Indy GP',
+          circuit: 'Barber Motorsports Park',
+          countryCode: 'us',
+          laps: 90,
+          currentLap: 34,
+          session: 'Indy GP',
+          length: '3.830 km',
+          record: '1:06.818',
+          recordHolder: '(Palou, 2023)'
+        },
+        drivers: [
+          { pos: 1, name: 'A. Palou', team: 'Chip Ganassi', color: '#E10600', badge: 'CGR', pts: 142 },
+          { pos: 2, name: 'C. Herta', team: 'Andretti Global', color: '#FACC15', badge: 'AND', pts: 118 },
+          { pos: 3, name: 'P. O’Ward', team: 'Arrow McLaren', color: '#FF8000', badge: 'MCL', pts: 109 },
+          { pos: 4, name: 'S. Dixon', team: 'Chip Ganassi', color: '#0284C7', badge: 'CGR', pts: 102 },
+          { pos: 5, name: 'J. Newgarden', team: 'Team Penske', color: '#DC2626', badge: 'PEN', pts: 94 }
+        ],
+        constructors: [
+          { pos: 1, name: 'Honda IndyCar', team: '2.2L Twin-Turbo V6', color: '#E10600', badge: 'HON', pts: 280 },
+          { pos: 2, name: 'Chevrolet IndyCar', team: '2.2L Twin-Turbo V6', color: '#FACC15', badge: 'CHV', pts: 264 }
+        ],
+        upcoming: [
+          { name: 'Alabama Indy Grand Prix', city: 'Birmingham, AL', month: 'MAY', day: '04', status: 'LIVE', cc: 'us' },
+          { name: 'Sonsio Grand Prix', city: 'Indianapolis Road', month: 'MAY', day: '10', status: 'UPCOMING', cc: 'us' },
+          { name: '109th Indianapolis 500', city: 'Indianapolis Oval', month: 'MAY', day: '25', status: 'UPCOMING', cc: 'us' }
+        ],
+        latestResults: [
+          { pos: 1, name: 'A. Palou', team: 'Chip Ganassi', color: '#E10600', badge: 'CGR', time: '1:07.120' },
+          { pos: 2, name: 'K. Kirkwood', team: 'Andretti', color: '#EC4899', badge: 'AND', time: '+0.288' },
+          { pos: 3, name: 'P. O’Ward', team: 'Arrow McLaren', color: '#FF8000', badge: 'MCL', time: '+0.419' },
+          { pos: 4, name: 'S. McLaughlin', team: 'Team Penske', color: '#FACC15', badge: 'PEN', time: '+0.710' },
+          { pos: 5, name: 'C. Herta', team: 'Andretti', color: '#FACC15', badge: 'AND', time: '+0.945' }
+        ],
+        calendar: [
+          { dateRange: 'MAY 04', country: 'Barber', cc: 'us', svg: 'imola', live: true },
+          { dateRange: 'MAY 10', country: 'Indy Road', cc: 'us', svg: 'miami', live: false },
+          { dateRange: 'MAY 25', country: 'Indy 500', cc: 'us', svg: 'monaco', live: false },
+          { dateRange: 'JUN 01', country: 'Detroit', cc: 'us', svg: 'montreal', live: false },
+          { dateRange: 'JUN 15', country: 'Gateway', cc: 'us', svg: 'jeddah', live: false }
+        ]
+      }
+    };
+
+    // =========================================================================
+    // APPLICATION STATE
+    // =========================================================================
+    const sportsDB = new SportsDBService('3');
+    let currentLeagueId = '4370';
+    let currentStandingsMode = 'drivers'; // 'drivers' | 'constructors'
+    let currentView = 'overview';
+    let liveDataSnapshot = null;
+    let countdownSeconds = 27 * 60 + 43; // 00:27:43 initial
+
+    // Telemetry Simulation State
+    const telemetryHistory = {
+      speed: [185, 210, 248, 289, 310, 318, 322, 315, 290, 240, 145, 95, 130, 195, 255, 298, 312, 319, 324, 312],
+      throttle: [80, 92, 100, 100, 100, 100, 95, 70, 20, 0, 0, 35, 78, 95, 100, 100, 96, 88, 72, 72]
+    };
+
+    // =========================================================================
+    // UI HELPERS & CLOCKS
+    // =========================================================================
+    function updateHookBanner(show, msg = '', endpoint = '') {
+      const banner = document.getElementById('hook-toast');
+      if (!banner) return;
+      if (show) {
+        document.getElementById('hook-toast-msg').textContent = msg;
+        document.getElementById('hook-toast-endpoint').textContent = endpoint;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    function setApiStatus(mode, text) {
+      const dot = document.getElementById('api-status-dot');
+      const label = document.getElementById('api-status-text');
+      if (!dot || !label) return;
+      label.textContent = text;
+      dot.className = mode === 'connected'
+        ? 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse'
+        : 'w-2 h-2 rounded-full bg-amber-400';
+    }
+
+    function startClocks() {
+      setInterval(() => {
+        const now = new Date();
+        const utcTime = now.toISOString().substring(11, 19) + ' UTC';
+        const dateStr = now.toUTCString().substring(0, 16);
+        const clockEl = document.getElementById('header-utc-clock');
+        const dateEl = document.getElementById('header-utc-date');
+        if (clockEl) clockEl.textContent = utcTime;
+        if (dateEl) dateEl.textContent = dateStr;
+
+        // Countdown tick
+        if (countdownSeconds > 0) {
+          countdownSeconds--;
+          const hrs = String(Math.floor(countdownSeconds / 3600)).padStart(2, '0');
+          const mins = String(Math.floor((countdownSeconds % 3600) / 60)).padStart(2, '0');
+          const secs = String(countdownSeconds % 60).padStart(2, '0');
+          const cdEl = document.getElementById('hero-countdown');
+          if (cdEl) cdEl.textContent = `${hrs}:${mins}:${secs}`;
+        }
+      }, 1000);
+    }
+
+    // =========================================================================
+    // LIVE TELEMETRY GAUGES & HTML5 CANVAS PLOTTER
+    // =========================================================================
+    function startTelemetryEngine() {
+      const canvas = document.getElementById('telemetry-canvas');
+      const ctx = canvas ? canvas.getContext('2d') : null;
+
+      function resizeCanvas() {
+        if (!canvas) return;
+        const rect = canvas.parentElement.getBoundingClientRect();
+        canvas.width = rect.width * window.devicePixelRatio;
+        canvas.height = rect.height * window.devicePixelRatio;
+        if (ctx) ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+      }
+
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+
+      function drawTelemetryChart() {
+        if (!canvas || !ctx) return;
+        const w = canvas.parentElement.clientWidth;
+        const h = canvas.parentElement.clientHeight;
+        ctx.clearRect(0, 0, w, h);
+
+        // Horizontal subtle grid lines
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+        ctx.lineWidth = 1;
+        [0.25, 0.5, 0.75].forEach(ratio => {
+          ctx.beginPath();
+          ctx.moveTo(22, h * ratio);
+          ctx.lineTo(w - 4, h * ratio);
+          ctx.stroke();
+        });
+
+        // Y-axis labels
+        ctx.fillStyle = 'rgba(156, 163, 175, 0.7)';
+        ctx.font = '9px Inter, sans-serif';
+        ctx.fillText('300', 2, 11);
+        ctx.fillText('200', 2, h * 0.42);
+        ctx.fillText('100', 2, h * 0.72);
+        ctx.fillText('0', 8, h - 3);
+
+        const plotW = w - 28;
+        const startX = 24;
+        const len = telemetryHistory.speed.length;
+        const stepX = plotW / (len - 1);
+
+        // Plot Speed Line (Crimson Red)
+        ctx.beginPath();
+        ctx.strokeStyle = '#e10600';
+        ctx.lineWidth = 2;
+        telemetryHistory.speed.forEach((spd, idx) => {
+          const x = startX + idx * stepX;
+          const y = h - 6 - ((spd / 350) * (h - 14));
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        // Plot Throttle Line (Emerald Green)
+        ctx.beginPath();
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 1.8;
+        telemetryHistory.throttle.forEach((thr, idx) => {
+          const x = startX + idx * stepX;
+          const y = h - 6 - ((thr / 100) * (h - 14));
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      drawTelemetryChart();
+
+      // Update gauges & chart every 850ms for crisp real-time feel
+      setInterval(() => {
+        const lastSpeed = telemetryHistory.speed[telemetryHistory.speed.length - 1];
+        // Realistic cornering & straightaway simulation
+        let nextSpeed = lastSpeed + Math.floor((Math.random() - 0.46) * 24);
+        if (nextSpeed > 334) nextSpeed = 326;
+        if (nextSpeed < 98) nextSpeed = 128;
+
+        const isBraking = nextSpeed < lastSpeed - 10;
+        const nextThrottle = isBraking ? Math.floor(Math.random() * 15) : Math.min(100, Math.max(55, Math.floor((nextSpeed / 335) * 105)));
+        const nextBrake = isBraking ? Math.min(95, Math.floor((lastSpeed - nextSpeed) * 3.2)) : Math.floor(Math.random() * 12);
+
+        telemetryHistory.speed.push(nextSpeed);
+        telemetryHistory.speed.shift();
+        telemetryHistory.throttle.push(nextThrottle);
+        telemetryHistory.throttle.shift();
+
+        // Update DOM Text
+        const spdEl = document.getElementById('telemetry-speed-val');
+        const thrEl = document.getElementById('telemetry-throttle-val');
+        const brkEl = document.getElementById('telemetry-brake-val');
+        if (spdEl) spdEl.textContent = nextSpeed;
+        if (thrEl) thrEl.textContent = `${nextThrottle}%`;
+        if (brkEl) brkEl.textContent = `${nextBrake}%`;
+
+        // Update SVG Arcs (Total arc length = 188.5)
+        const maxArc = 188.5;
+        const spdOffset = maxArc - (Math.min(nextSpeed, 350) / 350) * maxArc;
+        const thrOffset = maxArc - (nextThrottle / 100) * maxArc;
+        const brkOffset = maxArc - (nextBrake / 100) * maxArc;
+
+        const spdArc = document.getElementById('gauge-speed-arc');
+        const thrArc = document.getElementById('gauge-throttle-arc');
+        const brkArc = document.getElementById('gauge-brake-arc');
+        if (spdArc) spdArc.style.strokeDashoffset = spdOffset.toFixed(1);
+        if (thrArc) thrArc.style.strokeDashoffset = thrOffset.toFixed(1);
+        if (brkArc) brkArc.style.strokeDashoffset = brkOffset.toFixed(1);
+
+        drawTelemetryChart();
+      }, 850);
+    }
+
+    // =========================================================================
+    // DATA NORMALIZATION & RENDER PIPELINE (TheSportsDB + Rich Fallbacks)
+    // =========================================================================
+    function guessCountryCode(str = '') {
+      const s = str.toLowerCase();
+      if (s.includes('saudi') || s.includes('jeddah')) return 'sa';
+      if (s.includes('miami') || s.includes('united states') || s.includes('usa') || s.includes('austin') || s.includes('vegas') || s.includes('talladega') || s.includes('indianapolis') || s.includes('barber')) return 'us';
+      if (s.includes('imola') || s.includes('italy') || s.includes('monza') || s.includes('mugello')) return 'it';
+      if (s.includes('monaco') || s.includes('monte carlo')) return 'mc';
+      if (s.includes('canada') || s.includes('montreal')) return 'ca';
+      if (s.includes('japan') || s.includes('suzuka') || s.includes('tokyo') || s.includes('fuji')) return 'jp';
+      if (s.includes('spain') || s.includes('jerez') || s.includes('barcelona')) return 'es';
+      if (s.includes('britain') || s.includes('silverstone') || s.includes('uk')) return 'gb';
+      if (s.includes('belgium') || s.includes('spa')) return 'be';
+      if (s.includes('france') || s.includes('le mans')) return 'fr';
+      if (s.includes('brazil') || s.includes('paulo')) return 'br';
+      if (s.includes('china') || s.includes('shanghai')) return 'cn';
+      if (s.includes('australia') || s.includes('melbourne')) return 'au';
+      if (s.includes('bahrain')) return 'bh';
+      if (s.includes('abu dhabi') || s.includes('uae')) return 'ae';
+      return 'un';
+    }
+
+    async function loadSeriesDashboard(leagueId) {
+      currentLeagueId = leagueId;
+      const baseConfig = SERIES_CONFIG[leagueId] || SERIES_CONFIG['4370'];
+
+      // Trigger parallel TheSportsDB API hooks
+      const [nextRes, pastRes, tableRes, leagueRes] = await Promise.all([
+        sportsDB.fetchUpcomingEvents(leagueId),
+        sportsDB.fetchPastEvents(leagueId),
+        sportsDB.fetchStandings(leagueId, '2025'),
+        sportsDB.fetchLeagueDetails(leagueId)
+      ]);
+
+      // Merge live API response with rich fallback structure
+      const apiNextEvents = nextRes && Array.isArray(nextRes.events) ? nextRes.events : [];
+      const apiPastEvents = pastRes && Array.isArray(pastRes.events) ? pastRes.events : [];
+      const apiTableRows = tableRes && Array.isArray(tableRes.table) ? tableRes.table : [];
+      const apiLeagueInfo = leagueRes && Array.isArray(leagueRes.leagues) ? leagueRes.leagues[0] : null;
+
+      // Determine Hero Event (Prefer live next event if valid, else fallback)
+      let heroEvent = { ...baseConfig.featuredEvent };
+      let heroSource = 'Hybrid: SportsDB + Telemetry';
+      if (apiNextEvents.length > 0 && apiNextEvents[0].strEvent) {
+        const ev = apiNextEvents[0];
+        heroEvent.title = ev.strEvent;
+        heroEvent.circuit = ev.strVenue || ev.strCity || baseConfig.featuredEvent.circuit;
+        const cc = guessCountryCode(`${ev.strEvent} ${ev.strCountry || ''} ${ev.strCity || ''}`);
+        if (cc !== 'un') heroEvent.countryCode = cc;
+        heroSource = `Live API: ID ${ev.idEvent}`;
+      }
+
+      // Build Upcoming List (Use API events if available, else fallback)
+      let upcomingList = baseConfig.upcoming;
+      if (apiNextEvents.length > 0) {
+        upcomingList = apiNextEvents.slice(0, 4).map((ev, idx) => {
+          const dt = ev.dateEvent ? new Date(ev.dateEvent + 'T12:00:00Z') : new Date();
+          const month = dt.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }).toUpperCase();
+          const day = String(dt.getUTCDate()).padStart(2, '0');
+          const cc = guessCountryCode(`${ev.strEvent} ${ev.strCountry || ''} ${ev.strCity || ''}`);
+          return {
+            name: ev.strEvent,
+            city: ev.strCity || ev.strVenue || ev.strCountry || 'Circuit',
+            month,
+            day,
+            status: idx === 0 ? 'LIVE' : 'UPCOMING',
+            cc: cc !== 'un' ? cc : baseConfig.featuredEvent.countryCode
+          };
+        });
+      }
+
+      // Build Standings (TheSportsDB free tier returns up to 5 rows on lookuptable)
+      let driversList = baseConfig.drivers;
+      if (apiTableRows.length >= 3) {
+        driversList = apiTableRows.slice(0, 5).map((row, idx) => {
+          const fallbackRow = baseConfig.drivers[idx] || baseConfig.drivers[0];
+          return {
+            pos: Number(row.intRank) || idx + 1,
+            name: row.strTeam || fallbackRow.name,
+            team: row.strDescription || fallbackRow.team,
+            color: fallbackRow.color,
+            badge: (row.strTeam || 'DRV').substring(0, 3).toUpperCase(),
+            pts: Number(row.intPoints) || fallbackRow.pts
+          };
+        });
+      }
+
+      // Build Latest Results subtitle from past event hook
+      let latestSubtitle = `Recent Round: ${baseConfig.displayTitle}`;
+      if (apiPastEvents.length > 0 && apiPastEvents[0].strEvent) {
+        latestSubtitle = `Last Event: ${apiPastEvents[0].strEvent} (${apiPastEvents[0].dateEvent || 'Completed'})`;
+      }
+
+      liveDataSnapshot = {
+        leagueId,
+        config: baseConfig,
+        apiLeagueInfo,
+        heroEvent,
+        heroSource,
+        upcomingList,
+        driversList,
+        constructorsList: baseConfig.constructors,
+        latestResults: baseConfig.latestResults,
+        latestSubtitle,
+        apiNextEvents,
+        apiPastEvents,
+        apiTableRows
+      };
+
+      renderAllWidgets();
+    }
+
+    function renderAllWidgets() {
+      if (!liveDataSnapshot) return;
+      const { config, heroEvent, heroSource, upcomingList, latestResults, latestSubtitle, apiLeagueInfo } = liveDataSnapshot;
+
+      // 1. Render Hero Card
+      document.getElementById('hero-series-name').textContent = apiLeagueInfo?.strLeague?.toUpperCase() || config.name;
+      document.getElementById('hero-source-pill').textContent = heroSource;
+      document.getElementById('hero-event-title').textContent = heroEvent.title;
+      document.getElementById('hero-circuit-subtitle').textContent = heroEvent.circuit;
+      document.getElementById('hero-current-lap').textContent = heroEvent.currentLap;
+      document.getElementById('hero-total-laps').textContent = heroEvent.laps;
+      document.getElementById('hero-bg-image').src = config.heroBg;
+
+      const flagImg = document.getElementById('hero-flag-img');
+      flagImg.src = `https://flagcdn.com/w160/${heroEvent.countryCode}.png`;
+
+      // 2. Render Championship Standings
+      renderStandingsTable();
+
+      // 3. Render Upcoming Races
+      const upcomingContainer = document.getElementById('upcoming-races-list');
+      upcomingContainer.innerHTML = upcomingList.slice(0, 3).map(race => {
+        const isLive = race.status === 'LIVE';
+        const pillHtml = isLive
+          ? `<span class="px-2.5 py-1 rounded-md bg-f1red text-white font-bold text-[10px] tracking-wider uppercase shadow shadow-f1red/40">LIVE</span>`
+          : `<span class="px-2.5 py-1 rounded-full bg-white/5 border border-white/15 text-gray-300 font-semibold text-[10px] tracking-wider uppercase">UPCOMING</span>`;
+
+        return `
+          <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 transition-colors">
+            <div class="flex items-center gap-3 min-w-0">
+              <img src="https://flagcdn.com/w80/${race.cc}.png" onerror="this.src='https://placehold.co/60x40/1f2937/ffffff?text=GP'" alt="${race.name}" class="w-9 h-6 rounded object-cover border border-white/15 shrink-0" />
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white truncate">${race.name}</div>
+                <div class="text-[11px] text-gray-400 truncate">${race.city}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <div class="text-right leading-tight">
+                <div class="text-[10px] font-bold text-gray-400">${race.month}</div>
+                <div class="font-display font-extrabold text-base text-white">${race.day}</div>
+              </div>
+              ${pillHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // 4. Render Latest Results
+      document.getElementById('latest-results-subtitle').textContent = latestSubtitle;
+      const resultsContainer = document.getElementById('latest-results-list');
+      resultsContainer.innerHTML = latestResults.map(res => `
+        <div class="grid grid-cols-12 items-center py-2 px-1 text-xs hover:bg-white/[0.03] rounded-lg transition-colors">
+          <div class="col-span-1 font-display font-bold text-sm text-gray-300">${res.pos}</div>
+          <div class="col-span-6 flex items-center gap-2.5 min-w-0">
+            <span class="w-1.5 h-4 rounded-xs shrink-0" style="background-color: ${res.color}"></span>
+            <span class="font-semibold text-white truncate">${res.name}</span>
+          </div>
+          <div class="col-span-2 flex justify-center">
+            <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-tighter bg-white/10 text-gray-200 border border-white/10">
+              ${res.badge}
+            </span>
+          </div>
+          <div class="col-span-3 text-right font-mono font-bold text-gray-200">${res.time}</div>
+        </div>
+      `).join('');
+
+      // 5. Render Race Calendar Strip
+      const calContainer = document.getElementById('calendar-track-strip');
+      calContainer.innerHTML = config.calendar.map(item => {
+        const activeClasses = item.live
+          ? 'border-f1red bg-gradient-to-b from-f1red/20 to-obsidian-900 shadow-lg shadow-f1red/15'
+          : 'border-white/10 bg-obsidian-900/70 hover:border-white/25';
+
+        return `
+          <div class="min-w-[148px] flex-1 rounded-xl border ${activeClasses} p-3 flex flex-col justify-between transition-all">
+            <div class="text-center text-[11px] font-bold tracking-wider ${item.live ? 'text-white' : 'text-gray-400'}">
+              ${item.dateRange}
+            </div>
+            <div class="my-2 flex items-center justify-center">
+              ${CIRCUIT_SVGS[item.svg] || CIRCUIT_SVGS.jeddah}
+            </div>
+            <div>
+              <div class="flex items-center justify-center gap-1.5">
+                <img src="https://flagcdn.com/w40/${item.cc}.png" onerror="this.style.display='none'" alt="${item.country}" class="w-4 h-3 rounded-[2px] object-cover" />
+                <span class="text-xs font-bold text-white truncate">${item.country}</span>
+              </div>
+              ${item.live ? `
+                <div class="mt-1.5 flex items-center justify-center gap-1 text-[10px] font-extrabold tracking-widest text-f1red">
+                  <span class="w-1.5 h-1.5 rounded-full bg-f1red animate-ping"></span> LIVE
+                </div>
+              ` : `<div class="mt-1.5 h-3.5"></div>`}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // 6. Render Key Information Card
+      document.getElementById('info-session').textContent = heroEvent.session;
+      document.getElementById('info-laps').textContent = heroEvent.laps;
+      document.getElementById('info-length').textContent = heroEvent.length;
+      document.getElementById('info-record').textContent = heroEvent.record;
+      document.getElementById('info-record-holder').textContent = heroEvent.recordHolder;
+
+      const logoEl = document.getElementById('key-info-logo');
+      logoEl.textContent = config.key.toUpperCase();
+      logoEl.style.color = config.logoColor;
+      document.getElementById('key-info-series-title').textContent = config.displayTitle;
+      document.getElementById('key-info-tagline').textContent = config.tagline;
+
+      // Refresh secondary view if open
+      if (currentView !== 'overview') {
+        renderSecondaryView(currentView);
+      }
+    }
+
+    function renderStandingsTable() {
+      if (!liveDataSnapshot) return;
+      const list = currentStandingsMode === 'drivers'
+        ? liveDataSnapshot.driversList
+        : liveDataSnapshot.constructorsList;
+
+      document.getElementById('standings-col-entity').textContent = currentStandingsMode === 'drivers' ? 'DRIVER' : 'CONSTRUCTOR';
+      document.getElementById('standings-col-team').textContent = currentStandingsMode === 'drivers' ? 'TEAM' : 'POWER UNIT';
+
+      const container = document.getElementById('standings-list');
+      container.innerHTML = list.map(row => `
+        <div class="grid grid-cols-12 items-center py-2.5 px-1 text-xs hover:bg-white/[0.03] rounded-lg transition-colors">
+          <div class="col-span-2 font-display font-bold text-sm text-gray-300">${row.pos}</div>
+          <div class="col-span-5 flex items-center gap-2.5 min-w-0">
+            <span class="w-1.5 h-4 rounded-xs shrink-0" style="background-color: ${row.color}"></span>
+            <span class="font-semibold text-white truncate">${row.name}</span>
+          </div>
+          <div class="col-span-3 flex items-center gap-1.5 min-w-0">
+            <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-white/10 text-gray-200 shrink-0">${row.badge}</span>
+            <span class="text-gray-400 truncate text-[11px]">${row.team}</span>
+          </div>
+          <div class="col-span-2 text-right font-display font-bold text-sm text-white">${row.pts}</div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // VIEW SWITCHING & API INSPECTOR
+    // =========================================================================
+    function switchView(viewName) {
+      currentView = viewName;
+
+      // Update Sidebar Active Styling
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        const isMatch = btn.dataset.view === viewName;
+        if (isMatch) {
+          btn.className = 'nav-item w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-f1red/30 via-f1red/10 to-transparent border-l-4 border-f1red transition-all';
+          btn.querySelector('i')?.classList.add('text-f1red');
+        } else {
+          btn.className = 'nav-item w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 border-l-4 border-transparent transition-all';
+          btn.querySelector('i')?.classList.remove('text-f1red');
+        }
+      });
+
+      const overviewEl = document.getElementById('view-overview');
+      const secondaryEl = document.getElementById('view-secondary');
+
+      if (viewName === 'overview') {
+        overviewEl.classList.remove('hidden');
+        secondaryEl.classList.add('hidden');
+      } else {
+        overviewEl.classList.add('hidden');
+        secondaryEl.classList.remove('hidden');
+        renderSecondaryView(viewName);
+      }
+
+      // Close mobile sidebar if open
+      closeMobileSidebar();
+    }
+
+    function renderSecondaryView(viewName) {
+      const titleMap = {
+        events: 'Full Season Events (eventsnextleague.php)',
+        standings: 'Championship Standings (lookuptable.php)',
+        timing: 'Live Sector Timing & Intervals',
+        telemetry: 'Car Telemetry & Sensor Stream',
+        calendar: '2025/2026 Circuit Calendar',
+        results: 'Completed Race Results (eventspastleague.php)',
+        'api-inspector': 'TheSportsDB v1 API Hook Inspector'
+      };
+
+      document.getElementById('secondary-view-title').textContent = titleMap[viewName] || 'Motorsport Data View';
+      const content = document.getElementById('secondary-view-content');
+
+      if (viewName === 'api-inspector') {
+        const jsonDump = JSON.stringify(sportsDB.lastResponses, null, 2);
+        content.innerHTML = `
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+            <div class="p-4 rounded-xl bg-black/40 border border-white/10">
+              <div class="text-xs text-gray-400">Active API Key</div>
+              <div class="font-mono text-lg font-bold text-emerald-400 mt-1">v1 / Key: "3" (Free Tier)</div>
+            </div>
+            <div class="p-4 rounded-xl bg-black/40 border border-white/10">
+              <div class="text-xs text-gray-400">Selected League ID</div>
+              <div class="font-mono text-lg font-bold text-white mt-1">${currentLeagueId} (${liveDataSnapshot?.config?.displayTitle || 'F1'})</div>
+            </div>
+            <div class="p-4 rounded-xl bg-black/40 border border-white/10">
+              <div class="text-xs text-gray-400">Active Hook Endpoints</div>
+              <div class="font-mono text-xs text-sky-400 mt-1">eventsnextleague, eventspastleague, lookuptable, lookupleague</div>
+            </div>
+          </div>
+          <div class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">Raw JSON Hook Payloads</div>
+          <pre class="p-4 rounded-xl bg-[#07080b] border border-white/10 text-xs font-mono text-emerald-300 overflow-x-auto max-h-[460px]">${jsonDump}</pre>
+        `;
+        return;
+      }
+
+      if (viewName === 'events' || viewName === 'calendar') {
+        const events = liveDataSnapshot?.apiNextEvents?.length
+          ? liveDataSnapshot.apiNextEvents
+          : liveDataSnapshot.upcomingList.map(u => ({
+              strEvent: u.name,
+              strVenue: u.city,
+              dateEvent: `${u.month} ${u.day}`,
+              strStatus: u.status
+            }));
+
+        content.innerHTML = `
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${events.map(ev => `
+              <div class="p-4 rounded-xl bg-black/40 border border-white/10 hover:border-f1red/50 transition-all">
+                <div class="flex items-center justify-between text-xs text-gray-400 mb-2">
+                  <span>${ev.dateEvent || 'Scheduled'}</span>
+                  <span class="px-2 py-0.5 rounded bg-f1red/20 text-f1red font-bold text-[10px]">${ev.strStatus || 'ROUND'}</span>
+                </div>
+                <div class="font-display font-bold text-lg text-white">${ev.strEvent}</div>
+                <div class="text-xs text-gray-400 mt-1">${ev.strVenue || ev.strCity || 'Official Circuit'}</div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+        return;
+      }
+
+      if (viewName === 'results') {
+        const past = liveDataSnapshot?.apiPastEvents?.length
+          ? liveDataSnapshot.apiPastEvents
+          : liveDataSnapshot.latestResults.map(r => ({
+              strEvent: `${r.pos}. ${r.name} (${r.team})`,
+              dateEvent: r.time,
+              strVenue: liveDataSnapshot.featuredEvent?.circuit || 'Grand Prix'
+            }));
+
+        content.innerHTML = `
+          <div class="space-y-3">
+            ${past.slice(0, 10).map(ev => `
+              <div class="p-4 rounded-xl bg-black/40 border border-white/10 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="font-bold text-sm text-white">${ev.strEvent}</div>
+                  <div class="text-xs text-gray-400">${ev.strVenue || ev.strCountry || ''}</div>
+                </div>
+                <div class="font-mono text-xs text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-lg border border-emerald-500/20">
+                  ${ev.dateEvent || 'Finished'}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+        return;
+      }
+
+      // Default rich view for Standings / Timing / Telemetry
+      const rows = liveDataSnapshot?.driversList || [];
+      content.innerHTML = `
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-white/10 text-[11px] uppercase tracking-wider text-gray-400">
+                <th class="py-3 px-4">Pos</th>
+                <th class="py-3 px-4">Driver / Entry</th>
+                <th class="py-3 px-4">Constructor / Team</th>
+                <th class="py-3 px-4 text-right">Points</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-white/5 text-sm">
+              ${rows.map(r => `
+                <tr class="hover:bg-white/5">
+                  <td class="py-3.5 px-4 font-display font-bold text-base">${r.pos}</td>
+                  <td class="py-3.5 px-4 font-semibold text-white flex items-center gap-3">
+                    <span class="w-1.5 h-5 rounded-xs" style="background:${r.color}"></span>
+                    ${r.name}
+                  </td>
+                  <td class="py-3.5 px-4 text-gray-300">${r.team}</td>
+                  <td class="py-3.5 px-4 text-right font-display font-bold text-lg text-white">${r.pts}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function refreshCurrentLeagueData() {
+      loadSeriesDashboard(currentLeagueId);
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS & INITIALIZATION
+    // =========================================================================
+    function closeMobileSidebar() {
+      document.getElementById('sidebar').classList.add('-translate-x-full');
+      document.getElementById('sidebar-backdrop').classList.add('hidden');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      // Mobile Sidebar Toggles
+      document.getElementById('mobile-menu-btn')?.addEventListener('click', () => {
+        document.getElementById('sidebar').classList.remove('-translate-x-full');
+        document.getElementById('sidebar-backdrop').classList.remove('hidden');
+      });
+      document.getElementById('close-sidebar-btn')?.addEventListener('click', closeMobileSidebar);
+      document.getElementById('sidebar-backdrop')?.addEventListener('click', closeMobileSidebar);
+
+      // Sidebar Navigation Items
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.addEventListener('click', () => switchView(btn.dataset.view));
+      });
+
+      // Top Series Switcher Tabs
+      document.querySelectorAll('.series-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('.series-tab').forEach(t => {
+            t.classList.remove('series-tab-active');
+            t.querySelector('span:last-child')?.classList.replace('text-white', 'text-gray-400');
+          });
+          tab.classList.add('series-tab-active');
+          tab.querySelector('span:last-child')?.classList.replace('text-gray-400', 'text-white');
+
+          loadSeriesDashboard(tab.dataset.leagueId);
+        });
+      });
+
+      // "More" Series Dropdown
+      const moreBtn = document.getElementById('more-series-btn');
+      const moreMenu = document.getElementById('more-series-menu');
+      moreBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        moreMenu.classList.toggle('hidden');
+      });
+      document.addEventListener('click', () => moreMenu?.classList.add('hidden'));
+
+      document.querySelectorAll('.more-league-item').forEach(item => {
+        item.addEventListener('click', () => {
+          loadSeriesDashboard(item.dataset.leagueId);
+        });
+      });
+
+      document.getElementById('discover-leagues-btn')?.addEventListener('click', async () => {
+        await sportsDB.fetchAllMotorsportLeagues();
+        switchView('api-inspector');
+      });
+
+      // Standings Drivers / Constructors Toggle
+      const tabDrivers = document.getElementById('tab-drivers');
+      const tabConstructors = document.getElementById('tab-constructors');
+      tabDrivers?.addEventListener('click', () => {
+        currentStandingsMode = 'drivers';
+        tabDrivers.className = 'px-2.5 py-1 rounded-md text-xs font-semibold bg-f1red text-white transition-all';
+        tabConstructors.className = 'px-2.5 py-1 rounded-md text-xs font-semibold text-gray-400 hover:text-white transition-all';
+        renderStandingsTable();
+      });
+      tabConstructors?.addEventListener('click', () => {
+        currentStandingsMode = 'constructors';
+        tabConstructors.className = 'px-2.5 py-1 rounded-md text-xs font-semibold bg-f1red text-white transition-all';
+        tabDrivers.className = 'px-2.5 py-1 rounded-md text-xs font-semibold text-gray-400 hover:text-white transition-all';
+        renderStandingsTable();
+      });
+
+      // Calendar Horizontal Scroll Buttons
+      const calStrip = document.getElementById('calendar-track-strip');
+      document.getElementById('cal-scroll-left')?.addEventListener('click', () => {
+        calStrip?.scrollBy({ left: -240, behavior: 'smooth' });
+      });
+      document.getElementById('cal-scroll-right')?.addEventListener('click', () => {
+        calStrip?.scrollBy({ left: 240, behavior: 'smooth' });
+      });
+
+      // Boot Clocks, Telemetry Engine, and Initial Formula 1 (4370) Data Load
+      startClocks();
+      startTelemetryEngine();
+      loadSeriesDashboard('4370');
+    });
+  </script>
+</body>
+</html>
