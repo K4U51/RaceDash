@@ -1,74 +1,75 @@
 # RaceDash
 <img src="1C842839-FDF0-432C-B82A-2082F9FF34E2.png" alt="RaceDash screenshot" width="1000" />
 
-# Motorsport Dashboard — Live Telemetry & TheSportsDB Hub
-A high-contrast, dark-mode motorsport command center and live telemetry dashboard built as a single-file web application (⁠index.html⁠). It integrates TheSportsDB v1 API hooks for real-time schedule, results, standings, and league metadata across major racing series, paired with a real-time HTML5 Canvas & SVG telemetry engine.
+# Motorsport Dashboard
 
-Key Features
-￼ Multi-Series Switcher: Instant switching between Formula 1, Formula E, FIA WEC, MotoGP, NASCAR, INDYCAR, plus additional series (WRC, World Superbikes, DTM) via the top navigation bar.
-￼ TheSportsDB v1 API Integration (⁠SportsDBService⁠):
-￼ Automatically queries live schedule, past results, championship tables, and league metadata upon series selection.
-￼ Includes a resilient Hybrid Fallback Architecture so widgets remain populated with structured motorsport data even if an API endpoint is rate-limited or returns incomplete fields on the free tier.
-￼ Built-in API & Payload Inspector: Accessible via Settings & API in the sidebar to inspect live endpoint statuses, active league IDs, and raw JSON payloads returned by TheSportsDB.
-￼ Real-Time Telemetry Engine:
-￼ Animated SVG circular gauges for Speed (⁠km/h⁠), Throttle (⁠%⁠), and Brake (⁠%⁠).
-￼ High-DPI HTML5 ⁠<canvas>⁠ dual-line telemetry plotter tracking speed and throttle traces in real time.
-￼ Bento Grid Layout:
-￼ Grand Prix Hero Banner: Live race badge, country flag, circuit subtitle, live countdown timer, and lap counter.
-￼ Championship Standings: Interactive toggle between Drivers and Constructors / Power Units.
-￼ Upcoming Races & Latest Results: Schedule cards with status pills and podium/top-5 classification times.
-￼ Season Race Calendar: Horizontal scrollable strip featuring custom SVG circuit track outlines.
+A standalone, zero-dependency dark-mode motorsport telemetry and race-schedule dashboard powered by **TheSportsDB v1 API**. Built in a single `index.html` file with a carbon-fiber obsidian aesthetic, interactive series switching, real-time SVG telemetry gauges, an HTML5 Canvas speed/throttle plotter, and custom SVG circuit outlines.
 
-TheSportsDB API Hooks Used
-The application wraps TheSportsDB v1 JSON endpoints (⁠https://www.thesportsdb.com/api/v1/json/3/...⁠) inside the ⁠SportsDBService⁠ class:
-Hook Method
-Endpoint
-Purpose
-fetchUpcomingEvents(leagueId)
-eventsnextleague.php?id={leagueId}
-Populates the Hero Banner event and Upcoming Races widget.
-fetchPastEvents(leagueId)
-eventspastleague.php?id={leagueId}
-Populates the Latest Results subtitle and completed event history.
-fetchStandings(leagueId, season)
-lookuptable.php?l={leagueId}&s={season}
-Fetches championship standings rows for the active series.
-fetchLeagueDetails(leagueId)
-lookupleague.php?id={leagueId}
-Retrieves official league naming and metadata.
-fetchAllMotorsportLeagues()
-search_all_leagues.php?s=Motorsport
-Discovers all motorsport leagues indexed on TheSportsDB.
+---
 
-Supported Default League IDs
-￼ ⁠4370⁠ — Formula 1
-￼ ⁠4371⁠ — Formula E
-￼ ⁠4413⁠ — FIA World Endurance Championship (WEC)
-￼ ⁠4407⁠ — MotoGP
-￼ ⁠4393⁠ — NASCAR Cup Series
-￼ ⁠4373⁠ — INDYCAR Series
-￼ ⁠4372⁠ — World Rally Championship (WRC)
-￼ ⁠4409⁠ — World Superbikes
-￼ ⁠4484⁠ — DTM
+## Features
 
-Tech Stack
-￼ HTML5 & Vanilla JavaScript (ES6+): Zero build steps, zero bundlers—runs directly in any modern browser.
-￼ Tailwind CSS (CDN): Custom obsidian/carbon-fiber color palette, responsive Bento Grid layout, and utility styling.
-￼ SVG & HTML5 Canvas: Hardware-accelerated telemetry line charts, radial gauges, and custom track layouts.
-￼ Google Fonts & FontAwesome: ⁠Rajdhani⁠ display typography paired with ⁠Inter⁠ UI typography.
+- **Multi-Series Switcher**: Switch between **Formula 1**, **Formula E**, **FIA WEC**, **MotoGP**, **NASCAR**, **INDYCAR**, and additional leagues under **More**.
+- **TheSportsDB v1 API Integration (`SportsDBService`)**: Automatically fetches live schedules, past race results, championship standings, and league metadata upon load and series change.
+- **Resilient Fallback Engine**: Seamlessly falls back to structured motorsport datasets if an API request fails, hits rate limits, or returns incomplete fields for a given series.
+- **Live Telemetry & Canvas Plotter**: Real-time animated SVG gauges for **Speed (`km/h`)**, **Throttle (`%`)**, and **Brake (`%`)**, paired with a scrolling HTML5 Canvas dual-line telemetry chart.
+- **Grand Prix Hero & Calendar**: Displays the active/next Grand Prix with a live countdown timer, lap counter, custom SVG circuit track maps, and key circuit metadata.
+- **Raw API Payload Inspector**: Built-in **Settings** view to inspect the live JSON responses returned by TheSportsDB for the selected league.
 
-Getting Started
-Option 1: Open Directly
-1. Clone or download the repository containing ⁠index.html⁠.
-2. Double-click ⁠index.html⁠ to open it in Chrome, Firefox, Edge, or Safari.
-Option 2: Run via Local Development Server (Recommended)
-Running a local HTTP server prevents any browser ⁠file://⁠ origin restrictions when fetching external APIs:
-Then visit ⁠http://localhost:8080⁠ in your browser.
+---
 
-Using a Custom TheSportsDB API Key
-By default, ⁠index.html⁠ uses TheSportsDB's public free tier key (⁠'3'⁠). To use your own Patreon/Supporter API key for higher rate limits and deeper standings/event data, update the instantiation in ⁠index.html⁠:
+## TheSportsDB API Hooks
 
-Data Transparency Note
-￼ Live API Data: Schedule events, past event metadata, and league details are fetched live from TheSportsDB v1 endpoints on load and series switch.
-￼ Hybrid Fallback Data: Because TheSportsDB's free tier (⁠key: 3⁠) caps table results and does not provide granular motorsport lap-by-lap classification times, structured fallback datasets are merged automatically when fields are unavailable.
-￼ Telemetry Stream: The live ⁠Speed⁠, ⁠Throttle⁠, and ⁠Brake⁠ gauges and canvas chart run a local 60Hz-style simulation loop in the browser for visual telemetry demonstration.
+The dashboard queries the public `v1` JSON endpoints on `https://www.thesportsdb.com/api/v1/json/{API_KEY}/`:
+
+| Endpoint | Purpose |
+| :--- | :--- |
+| `eventsnextleague.php?id={leagueId}` | Fetches upcoming race weekends and session dates |
+| `eventspastleague.php?id={leagueId}` | Fetches completed race results and finishing orders |
+| `lookuptable.php?l={leagueId}` | Retrieves driver/team championship standings |
+| `lookupleague.php?id={leagueId}` | Loads league branding, description, and metadata |
+| `search_all_leagues.php?s=Motorsport` | Populates additional motorsport series in the **More** menu |
+
+### Supported League IDs
+
+| Series | League ID |
+| :--- | :--- |
+| Formula 1 | `4370` |
+| Formula E | `4371` |
+| FIA WEC | `4413` |
+| MotoGP | `4407` |
+| NASCAR Cup Series | `4393` |
+| INDYCAR Series | `4373` |
+
+---
+
+## Getting Started
+
+1. **Clone or download** the repository containing `index.html`.
+2. **Run locally** using any static HTTP server (recommended over opening via `file://` to avoid browser CORS restrictions):
+   ```bash
+   npx serve .
+   # or with Python
+   python3 -m http.server 8080
+   ```
+3. Open `http://localhost:8080` in your browser.
+
+---
+
+## Configuration & API Keys
+
+By default, `index.html` uses TheSportsDB's free public test key (`3`). To use a Patreon/Supporter API key for higher rate limits and expanded endpoints, update the `API_KEY` constant inside the `SportsDBService` object in `index.html`:
+
+```javascript
+const SportsDBService = {
+  API_KEY: '3', // Replace with your supporter API key
+  BASE_URL: '[https://www.thesportsdb.com/api/v1/json](https://www.thesportsdb.com/api/v1/json)'
+};
+```
+
+---
+
+## Data Transparency
+
+- **Schedules, Results & League Info**: Fetched live from TheSportsDB v1 API, with automatic fallback to local mock data when endpoints return empty or rate-limited responses.
+- **Live Car Telemetry**: Speed, throttle, brake percentages, and the scrolling telemetry graph are simulated client-side for visual demonstration, as TheSportsDB free tier does not provide live car telemetry streams.
