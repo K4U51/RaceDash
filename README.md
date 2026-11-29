@@ -89,5 +89,5 @@ const MultiMotorsportService = {
 ```
 
 ## Data Transparency
-• Schedules, Results & Standings: Fetched live from integrated motorsport APIs (Jolpica-F1, OpenF1, and TheSportsDB), with automatic fallback to local mock data when endpoints return empty, rate-limited, or error responses.
-• Live Car Telemetry: Speed, throttle, brake percentages, and the scrolling telemetry graph draw from available telemetry feeds or simulate client-side for visual demonstration when live stream data is unavailable.
+1. Schedules, Results & Standings: Fetched live from integrated motorsport APIs (Jolpica-F1, OpenF1, and TheSportsDB), with automatic fallback to local mock data when endpoints return empty, rate-limited, or error responses.
+2. Live Car Telemetry: Speed, throttle, brake percentages, and the scrolling telemetry graph draw from available telemetry feeds or simulate client-side for visual demonstration when live stream data is unavailable.
