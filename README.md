@@ -48,6 +48,27 @@ Queries public `v1` JSON endpoints on `https://www.thesportsdb.com/api/v1/json/{
 
 ---
 
+## Data Availability by Series
+
+Live data availability varies across series and upstream endpoints (`Jolpica-F1`, `OpenF1`, and `TheSportsDB` free tier). Where live upstream fields are missing, delayed, or unsupported, the dashboard falls back to local structured/mock data or client-side simulation.
+
+- **Formula 1 (`4370`)**:
+  - *Not Available Live*: High-frequency live on-board telemetry streams outside active sessions/replay windows, real-time pit-wall radio/strategy feeds, live track-limit/steward telemetry flags, and full historical data when upstream endpoints are rate-limited or empty.
+- **Formula E (`4371`)**:
+  - *Not Available Live*: Live car telemetry (`speed`, `throttle`, `brake`), real-time Attack Mode / energy deployment feeds, live lap-by-lap timing streams, and consistent official standings/results via free public endpoints.
+- **FIA WEC (`4413`)**:
+  - *Not Available Live*: Live multi-class car telemetry (`speed`, `throttle`, `brake`), real-time stint/energy/pit-stop telemetry streams, live timing loops, and complete multi-class standings or full endurance results on free tier endpoints.
+- **MotoGP (`4407`)**:
+  - *Not Available Live*: Live rider/bike telemetry (`speed`, `throttle`, `brake`, lean/tire data), real-time sector timing streams, and reliable live standings/results when TheSportsDB returns incomplete or empty motorsport payloads.
+- **NASCAR Cup Series (`4393`)**:
+  - *Not Available Live*: Live car telemetry (`speed`, `throttle`, `brake`), real-time stage/pit/caution telemetry feeds, and complete live standings/results when public endpoints are sparse or rate-limited.
+- **INDYCAR Series (`4373`)**:
+  - *Not Available Live*: Live car telemetry (`speed`, `throttle`, `brake`), real-time push-to-pass/fuel/pit telemetry feeds, and consistent live standings/results when public endpoints lack current data.
+- **Additional Series (`More` menu / `search_all_leagues.php?s=Motorsport`)**:
+  - *Not Available Live*: Live car/bike telemetry streams, real-time timing feeds, and standardized standings/results/circuit outlines for leagues whose upstream API records are incomplete or unmapped.
+
+---
+
 ## Getting Started
 
 1. **Clone or download** the repository containing `index_2.html` (and any supporting files).
@@ -56,3 +77,17 @@ Queries public `v1` JSON endpoints on `https://www.thesportsdb.com/api/v1/json/{
    npx serve .
    # or with Python
    python3 -m http.server 8080
+
+## Configuration & API Keys
+By default, TheSportsDB queries in the app use the public test key (3). To use a Patreon/Supporter API key for higher rate limits and expanded endpoints, update the SportsDB API key configuration inside MultiMotorsportService in index_2.html:
+
+```
+const MultiMotorsportService = {
+  SPORTSDB_API_KEY: '3', // Replace with your supporter API key
+  SPORTSDB_BASE_URL: '[https://www.thesportsdb.com/api/v1/json](https://www.thesportsdb.com/api/v1/json)'
+};
+```
+
+## Data Transparency
+• Schedules, Results & Standings: Fetched live from integrated motorsport APIs (Jolpica-F1, OpenF1, and TheSportsDB), with automatic fallback to local mock data when endpoints return empty, rate-limited, or error responses.
+• Live Car Telemetry: Speed, throttle, brake percentages, and the scrolling telemetry graph draw from available telemetry feeds or simulate client-side for visual demonstration when live stream data is unavailable.
