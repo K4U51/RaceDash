@@ -1,0 +1,6 @@
+{
+  "name": "RaceDash",
+  "description": "Multi-series motorsport telemetry and race-schedule dashboard with a server-side rate-limit shield, SWR caching, and multi-provider failover.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

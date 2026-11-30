@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", sans-serif;
+  --font-display: "Rajdhani", sans-serif;
+  --color-obsidian-950: #08090c;
+  --color-obsidian-900: #0d0f14;
+  --color-obsidian-850: #12151c;
+  --color-obsidian-800: #171b24;
+  --color-obsidian-700: #232836;
+  --color-f1red: #e10600;
+  --color-f1red-dark: #9e0400;
+}
+
+body {
+  background-color: #08090c;
+  color: #f3f4f6;
+  background-image:
+    radial-gradient(circle at 22% 18%, rgba(225, 6, 0, 0.14) 0%, transparent 45%),
+    radial-gradient(circle at 85% 90%, rgba(18, 24, 38, 0.45) 0%, transparent 50%);
+  overflow-x: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.carbon-sidebar {
+  background-color: #0b0d12;
+  background-image:
+    linear-gradient(27deg, #10131a 5px, transparent 5px),
+    linear-gradient(207deg, #10131a 5px, transparent 5px),
+    linear-gradient(27deg, #141822 5px, transparent 5px),
+    linear-gradient(207deg, #141822 5px, transparent 5px),
+    linear-gradient(90deg, #0d1016 10px, transparent 10px),
+    linear-gradient(#0d1016 25%, #0b0d12 25%, #0b0d12 50%, transparent 50%, transparent 75%, #11141d 75%, #11141d);
+  background-size: 16px 16px;
+  background-position: 0 0, 8px 0, 8px -8px, 0px 8px;
+}
+
+.bento-card {
+  background: linear-gradient(155deg, rgba(21, 24, 33, 0.94) 0%, rgba(12, 14, 20, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(12px);
+}
+
+.bento-card:hover {
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.checkered-fade {
+  background-image: conic-gradient(#262c3a 90deg, #0a0c10 90deg 180deg, #262c3a 180deg 270deg, #0a0c10 270deg);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.8) 0%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.8) 0%, transparent 100%);
+}
+
+.series-tab-active {
+  background: linear-gradient(180deg, rgba(225, 6, 0, 0.34) 0%, rgba(225, 6, 0, 0.12) 100%);
+  border-bottom: 3px solid #e10600;
+  box-shadow: inset 0 -10px 22px -10px rgba(225, 6, 0, 0.65);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: #0b0d12;
+}
+::-webkit-scrollbar-thumb {
+  background: #282e3d;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #e10600;
+}
+
+@keyframes livePulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+.animate-live-dot {
+  animation: livePulse 1.6s infinite ease-in-out;
+}
+
+.gauge-arc {
+  transition: stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
