@@ -76,6 +76,16 @@ export const SERIES_METADATA: Record<string, SeriesConfig> = {
     heroBg: '/src/assets/images/hero_track_night_1796021044920.jpg',
     defaultCountryCode: 'us',
   },
+  imsa: {
+    leagueId: 'imsa',
+    key: 'imsa',
+    name: 'IMSA WEATHERTECH',
+    displayTitle: 'IMSA SportsCar',
+    tagline: 'GTP • LMP2 • GTD Endurance',
+    logoColor: '#e10600',
+    heroBg: '/src/assets/images/hero_track_night_1796021044920.jpg',
+    defaultCountryCode: 'us',
+  },
 };
 
 export const EXTRA_SERIES_META: Record<
@@ -83,24 +93,24 @@ export const EXTRA_SERIES_META: Record<
   { displayTitle: string; tagline: string; countryCode: string; key: string; logoColor: string }
 > = {
   '4372': {
-    displayTitle: 'WRC Rally',
-    tagline: 'World Rally Championship',
-    countryCode: 'mc',
-    key: 'wrc',
+    displayTitle: 'BTCC Touring',
+    tagline: 'British Touring Car Championship',
+    countryCode: 'gb',
+    key: 'btcc',
     logoColor: '#f59e0b',
   },
   '4409': {
-    displayTitle: 'WorldSBK',
-    tagline: 'Superbike World Championship',
-    countryCode: 'it',
-    key: 'wsbk',
+    displayTitle: 'WRC Rally',
+    tagline: 'FIA World Rally Championship',
+    countryCode: 'mc',
+    key: 'wrc',
     logoColor: '#ef4444',
   },
-  '4484': {
-    displayTitle: 'DTM Touring',
-    tagline: 'Deutsche Tourenwagen Masters',
-    countryCode: 'de',
-    key: 'dtm',
+  '4489': {
+    displayTitle: 'Supercars',
+    tagline: 'Repco Supercars Championship',
+    countryCode: 'au',
+    key: 'v8sc',
     logoColor: '#38bdf8',
   },
 };

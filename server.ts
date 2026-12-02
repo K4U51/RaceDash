@@ -6,12 +6,14 @@ import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import {
   getAllMotorsportLeagues,
+  getF1HeadToHeadTelemetry,
   getF1Telemetry,
   getSeriesBundle,
   getVenueRaceResults,
   shield,
   warmPrimarySeries,
 } from './src/server/providers';
+import { isValidNumericId } from './src/utils/multiSeriesParsers';
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -28,7 +30,10 @@ async function startServer() {
 
   // Aggregated series endpoint: replaces 4-6 client-side calls with 1 shielded call
   app.get('/api/series/:leagueId', async (req, res) => {
-    const leagueId = String(req.params.leagueId || '4370').replace(/[^0-9]/g, '') || '4370';
+    const leagueId =
+      String(req.params.leagueId || '4370')
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, '') || '4370';
     const force = req.query.force === '1' || req.query.force === 'true';
     shield.recordClientRequest();
 
@@ -44,7 +49,10 @@ async function startServer() {
 
   // Per-venue / per-round race classification endpoint
   app.get('/api/race-results/:leagueId', async (req, res) => {
-    const leagueId = String(req.params.leagueId || '4370').replace(/[^0-9]/g, '') || '4370';
+    const leagueId =
+      String(req.params.leagueId || '4370')
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, '') || '4370';
     const force = req.query.force === '1' || req.query.force === 'true';
     shield.recordClientRequest();
 
@@ -65,6 +73,28 @@ async function startServer() {
       res.json(snapshot);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Venue results fetch error';
+      res.status(500).json({ error: msg });
+    }
+  });
+
+  // Head-to-head dual driver F1 OpenF1 telemetry comparison endpoint
+  app.get('/api/telemetry/f1/compare', async (req, res) => {
+    const sk = isValidNumericId(typeof req.query.sessionKey === 'string' ? req.query.sessionKey : '');
+    const dA = isValidNumericId(typeof req.query.driverA === 'string' ? req.query.driverA : '');
+    const dB = isValidNumericId(typeof req.query.driverB === 'string' ? req.query.driverB : '');
+    if (!sk || !dA || !dB) {
+      res.status(400).json({ error: 'Valid numeric sessionKey, driverA, and driverB are required.' });
+      return;
+    }
+
+    const force = req.query.force === '1' || req.query.force === 'true';
+    shield.recordClientRequest();
+    try {
+      const comparison = await getF1HeadToHeadTelemetry(Number(sk), Number(dA), Number(dB), force);
+      res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
+      res.json(comparison);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'F1 head-to-head telemetry comparison error';
       res.status(500).json({ error: msg });
     }
   });

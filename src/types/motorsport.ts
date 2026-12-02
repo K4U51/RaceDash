@@ -61,6 +61,8 @@ export interface StandingEntry {
   color: string;
   badge: string;
   pts: number;
+  carClass?: string;
+  mecPts?: number;
 }
 
 export interface UpcomingRace {
@@ -87,6 +89,136 @@ export interface RaceResultEntry {
   grid?: string;
   laps?: string;
   fastestLap?: string;
+  points?: number;
+  driverNumber?: string;
+  carClass?: string;
+}
+
+export interface TeamResultEntry {
+  pos: number;
+  team: string;
+  color: string;
+  badge: string;
+  pts: number;
+  bestFinish: number;
+  driversSummary: string;
+  bestTime?: string;
+  carClass?: string;
+}
+
+export interface TelemetryHighlight {
+  label: string;
+  value: string;
+  detail?: string;
+}
+
+export interface F1TyreStint {
+  driverNumber: number;
+  driverAcronym: string;
+  driverName: string;
+  teamColor: string;
+  stintNumber: number;
+  compound: string;
+  lapStart: number;
+  lapEnd: number;
+  tyreAgeAtStart: number;
+}
+
+export interface F1PitStopRecord {
+  driverNumber: number;
+  driverAcronym: string;
+  driverName: string;
+  teamColor: string;
+  lapNumber: number;
+  stopDurationSec: number | null;
+  pitDurationSec: number | null;
+  dateIso: string;
+}
+
+export interface F1RaceControlItem {
+  dateIso: string;
+  lapNumber: number | null;
+  category: string;
+  flag: string | null;
+  scope: string | null;
+  message: string;
+}
+
+export interface F1WeatherSummary {
+  airTempC: number | null;
+  trackTempC: number | null;
+  humidityPct: number | null;
+  windSpeedMs: number | null;
+  windDirectionDeg: number | null;
+  rainfall: boolean;
+  pressureHpa: number | null;
+  updatedAtIso?: string;
+}
+
+export interface F1DriverOption {
+  driverNumber: number;
+  acronym: string;
+  name: string;
+  team: string;
+  color: string;
+  bestLapTime: number | null;
+}
+
+export interface F1WeekendContext {
+  sessionKey: number;
+  sessionLabel: string;
+  weather: F1WeatherSummary | null;
+  stints: F1TyreStint[];
+  pitStops: F1PitStopRecord[];
+  raceControl: F1RaceControlItem[];
+  drivers: F1DriverOption[];
+}
+
+export interface F1DriverLapTrace {
+  driverNumber: number;
+  acronym: string;
+  name: string;
+  team: string;
+  color: string;
+  lapNumber: number | null;
+  lapDuration: number | null;
+  s1: number | null;
+  s2: number | null;
+  s3: number | null;
+  stSpeed: number | null;
+  peakSpeed: number;
+  fullThrottlePct: number;
+  brakingPct: number;
+  samples: TelemetrySample[];
+}
+
+export interface F1HeadToHeadComparison {
+  sessionKey: number;
+  sessionLabel: string;
+  driverA: F1DriverLapTrace;
+  driverB: F1DriverLapTrace;
+  deltas: {
+    lapSec: number | null;
+    s1Sec: number | null;
+    s2Sec: number | null;
+    s3Sec: number | null;
+    peakSpeedKmh: number;
+    fullThrottlePct: number;
+  };
+  note?: string;
+}
+
+export interface PastVenueTelemetry {
+  available: boolean;
+  sessionKey?: number;
+  sourceLabel: string;
+  driverLabel?: string;
+  teamColor?: string;
+  samples: TelemetrySample[];
+  sectorTiming?: SectorTimingSnapshot | null;
+  highlights: TelemetryHighlight[];
+  weekendContext?: F1WeekendContext | null;
+  note?: string;
 }
 
 export interface VenueRaceResultSnapshot {
@@ -103,6 +235,8 @@ export interface VenueRaceResultSnapshot {
   provenance: CacheProvenance;
   notice?: string;
   rows: RaceResultEntry[];
+  teamRows?: TeamResultEntry[];
+  telemetry?: PastVenueTelemetry;
 }
 
 export interface CalendarTrackItem {
@@ -144,6 +278,7 @@ export interface DriverSectorTiming {
 }
 
 export interface SectorTimingSnapshot {
+  sessionKey?: number | null;
   sessionName: string;
   circuitName: string;
   countryName: string;
@@ -222,6 +357,7 @@ export interface SeriesBundle {
   telemetryLabel: string;
   telemetryNotice?: string;
   sectorTiming: SectorTimingSnapshot | null;
+  f1WeekendContext?: F1WeekendContext | null;
   hooks: HookTraceRecord[];
   liveConnected: boolean;
 }

@@ -65,6 +65,7 @@ function buildInitialBundle(leagueId: string): SeriesBundle {
         ? 'Checking whether an F1 session is currently live...'
         : 'Car telemetry stream available for Formula 1 via OpenF1',
     sectorTiming: null,
+    f1WeekendContext: null,
     hooks: [],
     liveConnected: false,
   };
@@ -323,6 +324,8 @@ export default function App() {
                   samples={bundle.telemetrySamples}
                   sourceLabel={bundle.telemetryLabel}
                   emptyMessage={bundle.telemetryNotice}
+                  weather={bundle.f1WeekendContext?.weather}
+                  latestRaceControl={bundle.f1WeekendContext?.raceControl?.[0] || null}
                   onNavigate={setCurrentView}
                 />
                 <LatestResultsCard

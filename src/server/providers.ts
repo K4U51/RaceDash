@@ -3,19 +3,32 @@ import { getSeedConfigForLeague } from '../data/seedSeries';
 import type {
   ApiEventRecord,
   CalendarTrackItem,
+  F1HeadToHeadComparison,
+  F1WeekendContext,
   FeaturedEvent,
   HookTraceRecord,
+  PastVenueTelemetry,
   ProviderId,
   RaceResultEntry,
   SectorTimingSnapshot,
   SeriesBundle,
   StandingEntry,
+  TeamResultEntry,
+  TelemetryHighlight,
   TelemetrySample,
   UpcomingRace,
   VenueRaceResultSnapshot,
   VenueSelection,
 } from '../types/motorsport';
 import { formatMonthDay, getTeamStyle, guessCountryCode } from '../utils/formatters';
+import {
+  buildDriverLapCompareMetrics,
+  buildF1WeekendContext,
+  type OpenF1PitRaw,
+  type OpenF1RaceControlRaw,
+  type OpenF1StintRaw,
+  type OpenF1WeatherRaw,
+} from '../utils/f1Insights';
 import {
   buildSectorTimingSnapshot,
   formatLapDuration,
@@ -26,7 +39,12 @@ import {
   type OpenF1SessionRaw,
 } from '../utils/sectorTiming';
 import {
+  extractImsaConstructorsStandings,
+  extractImsaDriversStandings,
+  extractImsaVenueClassification,
+  extractWecMultiClassStandings,
   extractWikiCalendarEvents,
+  extractWikiRoundReport,
   extractWikiStandings,
   extractWikiVenueResults,
   filterRaceEventsOnly,
@@ -40,10 +58,14 @@ import {
   parseWikipediaTables,
 } from '../utils/multiSeriesParsers';
 import {
+  aggregateTeamResultsFromRows,
+  downsampleTelemetrySamples,
   extractEspnEventId,
   isAllowedEspnRef,
   isUpcomingRaceDate,
+  matchOpenF1HistoricalSession,
   parseJolpicaRaceResults,
+  selectFastestCleanLapWindow,
 } from '../utils/venueResults';
 import { RateLimitShield, type FetchResult } from './rateLimitShield';
 
@@ -233,8 +255,82 @@ export async function getF1Telemetry(force = false): Promise<{
   };
 }
 
+async function getF1SessionContextBundle(params: {
+  sessionKey: number;
+  sessionLabel: string;
+  drivers: OpenF1DriverRaw[];
+  laps: OpenF1LapRaw[];
+  isLive: boolean;
+  force?: boolean;
+}): Promise<{ context: F1WeekendContext; hooks: HookTraceRecord[] }> {
+  const { sessionKey, sessionLabel, drivers, laps, isLive, force = false } = params;
+  const freshMs = isLive ? TTL.TELEMETRY_FRESH : TTL.SCHEDULE_FRESH;
+  const staleMs = isLive ? TTL.TELEMETRY_STALE : TTL.SCHEDULE_STALE;
+
+  const [stintsRes, pitRes, rcRes, weatherRes] = await Promise.all([
+    shield.fetchJson<OpenF1StintRaw[]>({
+      key: `openf1:stints:s${sessionKey}`,
+      url: `${OPENF1_BASE}/stints?session_key=${sessionKey}`,
+      provider: 'openf1',
+      freshMs,
+      staleMs,
+      timeoutMs: 8000,
+      force,
+    }),
+    shield.fetchJson<OpenF1PitRaw[]>({
+      key: `openf1:pit:s${sessionKey}`,
+      url: `${OPENF1_BASE}/pit?session_key=${sessionKey}`,
+      provider: 'openf1',
+      freshMs,
+      staleMs,
+      timeoutMs: 8000,
+      force,
+    }),
+    shield.fetchJson<OpenF1RaceControlRaw[]>({
+      key: `openf1:race_control:s${sessionKey}`,
+      url: `${OPENF1_BASE}/race_control?session_key=${sessionKey}`,
+      provider: 'openf1',
+      freshMs,
+      staleMs,
+      timeoutMs: 8000,
+      force,
+    }),
+    shield.fetchJson<OpenF1WeatherRaw[]>({
+      key: `openf1:weather:s${sessionKey}`,
+      url: `${OPENF1_BASE}/weather?session_key=${sessionKey}`,
+      provider: 'openf1',
+      freshMs,
+      staleMs,
+      timeoutMs: 8000,
+      force,
+    }),
+  ]);
+
+  const context = buildF1WeekendContext({
+    sessionKey,
+    sessionLabel,
+    drivers,
+    laps,
+    rawStints: stintsRes.data,
+    rawPitStops: pitRes.data,
+    rawRaceControl: rcRes.data,
+    rawWeather: weatherRes.data,
+  });
+
+  return {
+    context,
+    hooks: [
+      toHook('OpenF1:stints', 'openf1', stintsRes),
+      toHook('OpenF1:pit', 'openf1', pitRes),
+      toHook('OpenF1:race_control', 'openf1', rcRes),
+      toHook('OpenF1:weather', 'openf1', weatherRes),
+    ],
+  };
+}
+
 export async function getF1SectorTiming(force = false): Promise<{
   snapshot: SectorTimingSnapshot | null;
+  weekendContext: F1WeekendContext | null;
   hooks: HookTraceRecord[];
 }> {
   const [sessionsRes, driversRes, lapsRes] = await Promise.all([
@@ -280,6 +376,7 @@ export async function getF1SectorTiming(force = false): Promise<{
           ? raw.map((l: any) => ({
               driver_number: Number(l.driver_number),
               lap_number: Number(l.lap_number),
+              date_start: l.date_start ?? null,
               duration_sector_1: l.duration_sector_1 ?? null,
               duration_sector_2: l.duration_sector_2 ?? null,
               duration_sector_3: l.duration_sector_3 ?? null,
@@ -293,20 +390,346 @@ export async function getF1SectorTiming(force = false): Promise<{
     }),
   ]);
 
-  const snapshot = buildSectorTimingSnapshot(
-    sessionsRes.data ?? [],
-    driversRes.data ?? [],
-    lapsRes.data ?? []
-  );
+  const sessions = sessionsRes.data ?? [];
+  const drivers = driversRes.data ?? [];
+  const laps = lapsRes.data ?? [];
+  const snapshot = buildSectorTimingSnapshot(sessions, drivers, laps);
+
+  const hooks: HookTraceRecord[] = [
+    toHook('OpenF1:sessions', 'openf1', sessionsRes),
+    toHook('OpenF1:drivers', 'openf1', driversRes),
+    toHook('OpenF1:laps', 'openf1', lapsRes),
+  ];
+
+  let weekendContext: F1WeekendContext | null = null;
+  const latestSession = sessions[0];
+  if (latestSession?.session_key) {
+    const label = `${latestSession.circuit_short_name || latestSession.location || 'Latest'} ${
+      latestSession.session_name || latestSession.session_type || 'Session'
+    }`.trim();
+    const ctxRes = await getF1SessionContextBundle({
+      sessionKey: latestSession.session_key,
+      sessionLabel: label,
+      drivers,
+      laps,
+      isLive: isOpenF1SessionLive(latestSession, Date.now()),
+      force,
+    });
+    weekendContext = ctxRes.context;
+    hooks.push(...ctxRes.hooks);
+  }
 
   return {
     snapshot,
-    hooks: [
-      toHook('OpenF1:sessions', 'openf1', sessionsRes),
-      toHook('OpenF1:drivers', 'openf1', driversRes),
-      toHook('OpenF1:laps', 'openf1', lapsRes),
-    ],
+    weekendContext,
+    hooks,
   };
+}
+
+export async function getF1HeadToHeadTelemetry(
+  sessionKey: number,
+  driverANum: number,
+  driverBNum: number,
+  force = false
+): Promise<F1HeadToHeadComparison> {
+  const [sessionsRes, driversRes, lapsRes] = await Promise.all([
+    shield.fetchJson<OpenF1SessionRaw[]>({
+      key: `openf1:session:s${sessionKey}`,
+      url: `${OPENF1_BASE}/sessions?session_key=${sessionKey}`,
+      provider: 'openf1',
+      freshMs: TTL.SCHEDULE_FRESH,
+      staleMs: TTL.SCHEDULE_STALE,
+      timeoutMs: 7000,
+      force,
+    }),
+    shield.fetchJson<OpenF1DriverRaw[]>({
+      key: `openf1:drivers:s${sessionKey}`,
+      url: `${OPENF1_BASE}/drivers?session_key=${sessionKey}`,
+      provider: 'openf1',
+      freshMs: TTL.SCHEDULE_FRESH,
+      staleMs: TTL.SCHEDULE_STALE,
+      timeoutMs: 8000,
+      force,
+      transform: (raw) =>
+        Array.isArray(raw)
+          ? raw.map((d: any) => ({
+              driver_number: Number(d.driver_number),
+              name_acronym: d.name_acronym,
+              full_name: d.full_name,
+              broadcast_name: d.broadcast_name,
+              team_name: d.team_name,
+              team_colour: d.team_colour,
+            }))
+          : [],
+    }),
+    shield.fetchJson<Array<OpenF1LapRaw & { date_start?: string | null }>>({
+      key: `openf1:laps:s${sessionKey}`,
+      url: `${OPENF1_BASE}/laps?session_key=${sessionKey}`,
+      provider: 'openf1',
+      freshMs: TTL.SCHEDULE_FRESH,
+      staleMs: TTL.SCHEDULE_STALE,
+      timeoutMs: 10000,
+      force,
+      transform: (raw) =>
+        Array.isArray(raw)
+          ? raw.map((l: any) => ({
+              driver_number: Number(l.driver_number),
+              lap_number: Number(l.lap_number),
+              date_start: l.date_start ?? null,
+              duration_sector_1: l.duration_sector_1 ?? null,
+              duration_sector_2: l.duration_sector_2 ?? null,
+              duration_sector_3: l.duration_sector_3 ?? null,
+              lap_duration: l.lap_duration ?? null,
+              i1_speed: l.i1_speed ?? null,
+              i2_speed: l.i2_speed ?? null,
+              st_speed: l.st_speed ?? null,
+              is_pit_out_lap: Boolean(l.is_pit_out_lap),
+            }))
+          : [],
+    }),
+  ]);
+
+  const session = Array.isArray(sessionsRes.data) ? sessionsRes.data[0] : undefined;
+  const sessionLabel = session
+    ? `${session.circuit_short_name || session.location || 'F1'} ${session.session_name || 'Session'}`
+    : `OpenF1 Session #${sessionKey}`;
+  const drivers = driversRes.data ?? [];
+  const laps = lapsRes.data ?? [];
+
+  const winA = selectFastestCleanLapWindow(laps, driverANum);
+  const winB = selectFastestCleanLapWindow(laps, driverBNum);
+
+  const fetchDriverSamples = async (
+    drvNum: number,
+    win: ReturnType<typeof selectFastestCleanLapWindow>
+  ): Promise<TelemetrySample[]> => {
+    if (!win || win.driverNumber !== drvNum) return [];
+    const carRes = await shield.fetchJson<TelemetrySample[]>({
+      key: `openf1:cardata:s${sessionKey}:d${drvNum}:l${win.lapNumber}`,
+      url: `${OPENF1_BASE}/car_data?session_key=${sessionKey}&driver_number=${drvNum}&date>=${encodeURIComponent(
+        win.dateStartIso
+      )}&date<=${encodeURIComponent(win.dateEndIso)}`,
+      provider: 'openf1',
+      freshMs: TTL.SCHEDULE_FRESH,
+      staleMs: TTL.SCHEDULE_STALE,
+      timeoutMs: 9000,
+      force,
+      transform: (raw) => downsampleTelemetrySamples(Array.isArray(raw) ? raw : [], 48),
+    });
+    return Array.isArray(carRes.data) ? carRes.data : [];
+  };
+
+  const [samplesA, samplesB] = await Promise.all([
+    fetchDriverSamples(driverANum, winA),
+    fetchDriverSamples(driverBNum, winB),
+  ]);
+
+  return buildDriverLapCompareMetrics({
+    sessionKey,
+    sessionLabel,
+    drivers,
+    laps,
+    driverANumber: driverANum,
+    lapANumber: winA && winA.driverNumber === driverANum ? winA.lapNumber : null,
+    samplesA,
+    driverBNumber: driverBNum,
+    lapBNumber: winB && winB.driverNumber === driverBNum ? winB.lapNumber : null,
+    samplesB,
+  });
+}
+
+export async function getF1HistoricalTelemetry(
+  params: {
+    dateIso?: string;
+    title: string;
+    circuitName: string;
+    locality?: string;
+    winnerDriverNumber?: string;
+    winnerName?: string;
+    fastestLapStr?: string;
+  },
+  force = false
+): Promise<PastVenueTelemetry | undefined> {
+  try {
+    const targetYear =
+      Number(params.dateIso?.slice(0, 4)) || new Date().getUTCFullYear();
+    const raceSessionsRes = await shield.fetchJson<OpenF1SessionRaw[]>({
+      key: `openf1:sessions:race:${targetYear}`,
+      url: `${OPENF1_BASE}/sessions?year=${targetYear}&session_name=Race`,
+      provider: 'openf1',
+      freshMs: TTL.SCHEDULE_FRESH,
+      staleMs: TTL.SCHEDULE_STALE,
+      timeoutMs: 8000,
+      force,
+    });
+
+    const raceSessions = Array.isArray(raceSessionsRes.data) ? raceSessionsRes.data : [];
+    const matched = matchOpenF1HistoricalSession(raceSessions, {
+      dateIso: params.dateIso,
+      title: params.title,
+      circuitName: params.circuitName,
+      locality: params.locality,
+    });
+
+    if (!matched?.session_key) {
+      if (params.fastestLapStr) {
+        return {
+          available: false,
+          sourceLabel: 'Jolpica-F1 Timing Summary',
+          samples: [],
+          highlights: [{ label: 'Fastest Race Lap', value: params.fastestLapStr }],
+          note: `OpenF1 historical telemetry packets are not archived for ${params.circuitName} (${targetYear}).`,
+        };
+      }
+      return undefined;
+    }
+
+    const sk = matched.session_key;
+    const [driversRes, lapsRes] = await Promise.all([
+      shield.fetchJson<OpenF1DriverRaw[]>({
+        key: `openf1:drivers:s${sk}`,
+        url: `${OPENF1_BASE}/drivers?session_key=${sk}`,
+        provider: 'openf1',
+        freshMs: TTL.SCHEDULE_FRESH,
+        staleMs: TTL.SCHEDULE_STALE,
+        timeoutMs: 8000,
+        force,
+        transform: (raw) =>
+          Array.isArray(raw)
+            ? raw.map((d: any) => ({
+                driver_number: Number(d.driver_number),
+                name_acronym: d.name_acronym,
+                full_name: d.full_name,
+                broadcast_name: d.broadcast_name,
+                team_name: d.team_name,
+                team_colour: d.team_colour,
+              }))
+            : [],
+      }),
+      shield.fetchJson<OpenF1LapRaw[]>({
+        key: `openf1:laps:s${sk}`,
+        url: `${OPENF1_BASE}/laps?session_key=${sk}`,
+        provider: 'openf1',
+        freshMs: TTL.SCHEDULE_FRESH,
+        staleMs: TTL.SCHEDULE_STALE,
+        timeoutMs: 10000,
+        force,
+        transform: (raw) =>
+          Array.isArray(raw)
+            ? raw.map((l: any) => ({
+                driver_number: Number(l.driver_number),
+                lap_number: Number(l.lap_number),
+                date_start: l.date_start ?? null,
+                duration_sector_1: l.duration_sector_1 ?? null,
+                duration_sector_2: l.duration_sector_2 ?? null,
+                duration_sector_3: l.duration_sector_3 ?? null,
+                lap_duration: l.lap_duration ?? null,
+                i1_speed: l.i1_speed ?? null,
+                i2_speed: l.i2_speed ?? null,
+                st_speed: l.st_speed ?? null,
+                is_pit_out_lap: Boolean(l.is_pit_out_lap),
+              }))
+            : [],
+      }),
+    ]);
+
+    const drivers = driversRes.data ?? [];
+    const laps = (lapsRes.data ?? []) as Array<OpenF1LapRaw & { date_start?: string | null }>;
+    const sectorSnapshot = buildSectorTimingSnapshot([matched], drivers, laps);
+
+    const preferredNum =
+      params.winnerDriverNumber && Number.isFinite(Number(params.winnerDriverNumber))
+        ? Number(params.winnerDriverNumber)
+        : sectorSnapshot?.rows?.[0]?.driverNumber;
+
+    const lapWin = selectFastestCleanLapWindow(laps, preferredNum);
+    let samples: TelemetrySample[] = [];
+    let tracedDriverName = params.winnerName || '';
+    let tracedTeamColor: string | undefined;
+
+    if (lapWin) {
+      const drvMeta = drivers.find((d) => Number(d.driver_number) === lapWin.driverNumber);
+      if (drvMeta) {
+        tracedDriverName = drvMeta.broadcast_name || drvMeta.full_name || `#${lapWin.driverNumber}`;
+        tracedTeamColor = drvMeta.team_colour ? `#${drvMeta.team_colour.replace('#', '')}` : undefined;
+      }
+
+      const carRes = await shield.fetchJson<TelemetrySample[]>({
+        key: `openf1:cardata:s${sk}:d${lapWin.driverNumber}:l${lapWin.lapNumber}`,
+        url: `${OPENF1_BASE}/car_data?session_key=${sk}&driver_number=${lapWin.driverNumber}&date>=${encodeURIComponent(
+          lapWin.dateStartIso
+        )}&date<=${encodeURIComponent(lapWin.dateEndIso)}`,
+        provider: 'openf1',
+        freshMs: TTL.SCHEDULE_FRESH,
+        staleMs: TTL.SCHEDULE_STALE,
+        timeoutMs: 9000,
+        force,
+        transform: (raw) => downsampleTelemetrySamples(Array.isArray(raw) ? raw : [], 48),
+      });
+      samples = Array.isArray(carRes.data) ? carRes.data : [];
+    }
+
+    const highlights: TelemetryHighlight[] = [];
+    if (lapWin) {
+      highlights.push({
+        label: 'Telemetry Trace Lap',
+        value: `Lap ${lapWin.lapNumber} • ${formatLapDuration(lapWin.lapDuration)}`,
+        detail: tracedDriverName || undefined,
+      });
+    } else if (params.fastestLapStr) {
+      highlights.push({ label: 'Fastest Race Lap', value: params.fastestLapStr });
+    }
+
+    if (samples.length > 0) {
+      const maxSpd = Math.max(...samples.map((s) => s.speed));
+      const fullThrPct = Math.round(
+        (samples.filter((s) => s.throttle >= 95).length / samples.length) * 100
+      );
+      const peakRpm = samples.reduce((m, s) => (s.rpm && s.rpm > m ? s.rpm : m), 0);
+      highlights.push({ label: 'Peak Speed', value: `${maxSpd} km/h` });
+      highlights.push({ label: 'Full Throttle', value: `${fullThrPct}% of lap` });
+      if (peakRpm > 0) {
+        highlights.push({ label: 'Peak Engine RPM', value: `${peakRpm.toLocaleString()} rpm` });
+      }
+    }
+
+    if (sectorSnapshot?.sessionBestLap) {
+      const topTrap = sectorSnapshot.rows.reduce(
+        (m, r) => (r.stSpeed !== null && r.stSpeed > m ? r.stSpeed : m),
+        0
+      );
+      if (topTrap > 0) {
+        highlights.push({ label: 'Top Speed Trap', value: `${topTrap} km/h` });
+      }
+    }
+
+    const ctxRes = await getF1SessionContextBundle({
+      sessionKey: sk,
+      sessionLabel: `${matched.circuit_short_name || params.circuitName} (${targetYear})`,
+      drivers,
+      laps,
+      isLive: false,
+      force,
+    });
+
+    return {
+      available: samples.length > 0 || Boolean(sectorSnapshot) || ctxRes.context.stints.length > 0,
+      sessionKey: sk,
+      sourceLabel: `OpenF1 Historical Archive • ${matched.circuit_short_name || params.circuitName} (${targetYear})`,
+      driverLabel: lapWin ? `${tracedDriverName} (#${lapWin.driverNumber}) • Lap ${lapWin.lapNumber}` : undefined,
+      teamColor: tracedTeamColor,
+      samples,
+      sectorTiming: sectorSnapshot,
+      highlights,
+      weekendContext: ctxRes.context,
+      note:
+        samples.length === 0 && sectorSnapshot
+          ? 'Per-driver historical sector splits loaded; onboard car telemetry waveform unavailable for this session.'
+          : undefined,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 export async function getAllMotorsportLeagues(force = false): Promise<{
@@ -324,8 +747,18 @@ export async function getAllMotorsportLeagues(force = false): Promise<{
     transform: (raw: any) => (Array.isArray(raw?.countries) ? raw.countries : []),
   });
 
+  const upstream = Array.isArray(res.data) ? res.data : [];
+  const merged = [...upstream];
+  if (!merged.some((lg: any) => String(lg?.idLeague || '').toLowerCase() === 'imsa')) {
+    merged.push({
+      idLeague: 'imsa',
+      strLeague: 'IMSA WeatherTech SportsCar Championship',
+      strCountry: 'USA',
+    });
+  }
+
   return {
-    leagues: Array.isArray(res.data) ? res.data : [],
+    leagues: merged,
     hook: toHook('SportsDB:search_all_leagues', 'thesportsdb', res),
   };
 }
@@ -363,6 +796,7 @@ export async function getSeriesBundle(leagueId: string, force = false): Promise<
       ? undefined
       : 'Car telemetry stream available for Formula 1 via OpenF1';
   let sectorTiming: SectorTimingSnapshot | null = null;
+  let f1WeekendContext: F1WeekendContext | null = null;
   let liveConnected = false;
   let primaryProvider: ProviderId = 'none';
   let provenance: SeriesBundle['provenance'] = 'UNAVAILABLE';
@@ -436,6 +870,7 @@ export async function getSeriesBundle(leagueId: string, force = false): Promise<
     telemetryLabel = telemetry.sessionLabel;
     telemetryNotice = telemetry.emptyReason;
     sectorTiming = sectors.snapshot;
+    f1WeekendContext = sectors.weekendContext;
 
     const dStandings =
       jDriversRes.data?.MRData?.StandingsTable?.StandingsLists?.[0]?.DriverStandings;
@@ -1064,8 +1499,8 @@ export async function getSeriesBundle(leagueId: string, force = false): Promise<
     const wikiHtml = typeof wikiWecRes.data === 'string' ? wikiWecRes.data : '';
     if (wikiHtml) {
       const wTables = parseWikipediaTables(wikiHtml);
-      driversList = extractWikiStandings(wTables, 'drivers', 'FIA WEC');
-      constructorsList = extractWikiStandings(wTables, 'constructors', 'FIA WEC');
+      driversList = extractWecMultiClassStandings(wTables, 'drivers', 'FIA WEC');
+      constructorsList = extractWecMultiClassStandings(wTables, 'constructors', 'FIA WEC');
     }
     if (driversList.length === 0 && wecStatsRes.data?.top_drivers?.length) {
       driversList = wecStatsRes.data.top_drivers.slice(0, 15).map((d: any, idx: number) => ({
@@ -1640,6 +2075,170 @@ export async function getSeriesBundle(leagueId: string, force = false): Promise<
     }
 
     earliestFreshUntil = now + TTL.STANDINGS_FRESH;
+  } else if (leagueId === 'imsa') {
+    const [wikiImsa26Res, wikiImsa27Res] = await Promise.all([
+      shield.fetchJson<string>({
+        key: 'wiki:imsa:2026',
+        url: `https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(
+          '2026_IMSA_SportsCar_Championship'
+        )}&prop=text&format=json&origin=*`,
+        provider: 'wikipedia',
+        freshMs: TTL.SCHEDULE_FRESH,
+        staleMs: TTL.SCHEDULE_STALE,
+        timeoutMs: 9000,
+        force,
+        transform: (raw: any) => String(raw?.parse?.text?.['*'] || ''),
+      }),
+      shield.fetchJson<string>({
+        key: 'wiki:imsa:2027',
+        url: `https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(
+          '2027_IMSA_SportsCar_Championship'
+        )}&prop=text&format=json&origin=*`,
+        provider: 'wikipedia',
+        freshMs: TTL.SCHEDULE_FRESH,
+        staleMs: TTL.SCHEDULE_STALE,
+        timeoutMs: 9000,
+        force,
+        transform: (raw: any) => String(raw?.parse?.text?.['*'] || ''),
+      }),
+    ]);
+
+    hooks.push(
+      toHook('Wikipedia:imsa:2026', 'wikipedia', wikiImsa26Res),
+      toHook('Wikipedia:imsa:2027', 'wikipedia', wikiImsa27Res)
+    );
+
+    const w26Tables = parseWikipediaTables(
+      typeof wikiImsa26Res.data === 'string' ? wikiImsa26Res.data : ''
+    );
+    const w27Tables = parseWikipediaTables(
+      typeof wikiImsa27Res.data === 'string' ? wikiImsa27Res.data : ''
+    );
+
+    const cal26 = extractWikiCalendarEvents(w26Tables, 2026).map((e) => ({
+      ...e,
+      year: 2026,
+      idEvent: `imsa-wiki:2026:${e.round}`,
+    }));
+    const cal27 = extractWikiCalendarEvents(w27Tables, 2027).map((e) => ({
+      ...e,
+      year: 2027,
+      idEvent: `imsa-wiki:2027:${e.round}`,
+    }));
+
+    const combinedImsa = [...cal26, ...cal27];
+    if (combinedImsa.length > 0) {
+      let nextIdx = combinedImsa.findIndex(
+        (ev) => new Date(`${ev.dateIso}T23:59:59Z`).getTime() >= now - 86_400_000
+      );
+      if (nextIdx < 0) nextIdx = combinedImsa.length - 1;
+
+      const active = combinedImsa[nextIdx];
+      heroEvent.title = active.name;
+      heroEvent.circuit = `${active.circuit}${active.country ? ` • ${active.country}` : ''}`;
+      heroEvent.targetDateIso = `${active.dateIso}T18:40:00Z`;
+      heroEvent.roundLabel = `Round ${active.round} (${active.year})`;
+      heroEvent.round = active.round;
+      heroEvent.idEvent = active.idEvent;
+      heroEvent.countryCode = active.countryCode !== 'un' ? active.countryCode : baseConfig.defaultCountryCode;
+
+      const calStart = Math.max(0, Math.min(nextIdx, combinedImsa.length - 5));
+      const calSlice = combinedImsa.slice(calStart, calStart + 5);
+      const upStart = Math.max(0, Math.min(nextIdx, combinedImsa.length - 3));
+      const upSlice = combinedImsa.slice(upStart, upStart + 3);
+
+      upcomingList = upSlice.map((ev) => {
+        const { month, day } = formatMonthDay(ev.dateIso);
+        const isPast = !isUpcomingRaceDate(ev.dateIso, now);
+        return {
+          name: ev.name,
+          city: ev.country || ev.circuit,
+          circuitName: ev.circuit,
+          month,
+          day,
+          status: isPast ? 'COMPLETED' : 'UPCOMING',
+          cc: ev.countryCode !== 'un' ? ev.countryCode : baseConfig.defaultCountryCode,
+          dateIso: ev.dateIso,
+          round: ev.round,
+          idEvent: ev.idEvent,
+        };
+      });
+
+      calendarItems = calSlice.map((ev, i) => {
+        const gIdx = calStart + i;
+        const { month, day } = formatMonthDay(ev.dateIso);
+        const isPast = !isUpcomingRaceDate(ev.dateIso, now);
+        return {
+          dateRange: `${month} ${day}`,
+          country: ev.circuit.replace(/\s*(International\s+)?(Raceway|Speedway|Street\s+Circuit|Motorsport\s+Park)/gi, '').trim().slice(0, 16) || ev.name.slice(0, 16),
+          cc: ev.countryCode !== 'un' ? ev.countryCode : baseConfig.defaultCountryCode,
+          svg: SVG_ROTATION[i % SVG_ROTATION.length],
+          live: gIdx === nextIdx,
+          raceName: ev.name,
+          circuitName: ev.circuit,
+          dateIso: ev.dateIso,
+          round: ev.round,
+          idEvent: ev.idEvent,
+          status: isPast ? 'COMPLETED' : 'UPCOMING',
+        };
+      });
+
+      apiNextEvents = combinedImsa.map((ev) => ({
+        strEvent: ev.name,
+        strVenue: ev.circuit,
+        strCity: ev.country,
+        dateEvent: ev.dateIso,
+        strStatus: `${ev.year} • Round ${ev.round}${ev.length ? ` • ${ev.length}` : ''}`,
+        intRound: ev.round,
+        idEvent: ev.idEvent,
+        countryCode: ev.countryCode !== 'un' ? ev.countryCode : baseConfig.defaultCountryCode,
+      }));
+
+      // Latest completed IMSA race classification (walk backward across 2026 rounds)
+      const completed26 = [...cal26].reverse().filter((ev) => !isUpcomingRaceDate(ev.dateIso, now));
+      const candidates = completed26.length > 0 ? completed26 : [...cal26].reverse();
+      for (const cand of candidates) {
+        const cls = extractImsaVenueClassification(w26Tables, {
+          roundNumber: Number(cand.round),
+          title: cand.name,
+          circuitName: cand.circuit,
+          length: cand.length,
+          classes: cand.classes,
+        });
+        if (cls.rows.length > 0) {
+          latestResults = cls.rows.slice(0, 5);
+          latestSubtitle = `Last Event: ${cand.name} • ${cand.circuit}`;
+          latestVenue = {
+            leagueId,
+            title: cand.name,
+            circuitName: cand.circuit,
+            countryCode: cand.countryCode !== 'un' ? cand.countryCode : baseConfig.defaultCountryCode,
+            dateIso: cand.dateIso,
+            round: cand.round,
+            idEvent: cand.idEvent,
+            status: 'COMPLETED',
+          };
+          apiPastEvents = cls.rows.slice(0, 15).map((r) => ({
+            strEvent: `P${r.pos} ${r.name} (${r.team})`,
+            dateEvent: r.time,
+            strVenue: cand.circuit,
+            intRound: cand.round,
+          }));
+          break;
+        }
+      }
+
+      liveConnected = true;
+      primaryProvider = 'wikipedia';
+      provenance = wikiImsa26Res.provenance;
+    }
+
+    if (w26Tables.length > 0) {
+      driversList = extractImsaDriversStandings(w26Tables);
+      constructorsList = extractImsaConstructorsStandings(w26Tables);
+    }
+
+    earliestFreshUntil = now + TTL.STANDINGS_FRESH;
   } else {
     const yr = new Date().getUTCFullYear();
     const [nextRes, pastRes, tableRes, seasonRes] = await Promise.all([
@@ -1686,14 +2285,20 @@ export async function getSeriesBundle(leagueId: string, force = false): Promise<
 
     const rawNext: any[] = Array.isArray(nextRes.data?.events) ? nextRes.data.events : [];
     const rawSeason: any[] = Array.isArray(seasonRes.data?.events) ? seasonRes.data.events : [];
-    const mergedRaw = [...rawNext];
-    for (const se of filterRaceEventsOnly(rawSeason)) {
-      if (!mergedRaw.some((m) => m.idEvent === se.idEvent || m.strEvent === se.strEvent)) {
-        mergedRaw.push(se);
-      }
-    }
-    const nextEvents = mergedRaw;
     const pastEvents: any[] = Array.isArray(pastRes.data?.events) ? pastRes.data.events : [];
+    const mergedRaw: any[] = [];
+    const pushScheduleUnique = (ev: any) => {
+      if (!ev?.strEvent) return;
+      if (!mergedRaw.some((m) => m.idEvent === ev.idEvent || (m.strEvent === ev.strEvent && m.dateEvent === ev.dateEvent))) {
+        mergedRaw.push(ev);
+      }
+    };
+    pastEvents.forEach(pushScheduleUnique);
+    rawNext.forEach(pushScheduleUnique);
+    filterRaceEventsOnly(rawSeason).forEach(pushScheduleUnique);
+    mergedRaw.sort((a, b) => String(a?.dateEvent || '').localeCompare(String(b?.dateEvent || '')));
+
+    const nextEvents = mergedRaw.length > 0 ? mergedRaw : rawNext;
     const tableRows: any[] = Array.isArray(tableRes.data?.table) ? tableRes.data.table : [];
 
     apiNextEvents = nextEvents;
@@ -1844,6 +2449,7 @@ export async function getSeriesBundle(leagueId: string, force = false): Promise<
     telemetryLabel,
     telemetryNotice,
     sectorTiming,
+    f1WeekendContext,
     hooks,
     liveConnected,
   };
@@ -1900,6 +2506,22 @@ export async function getVenueRaceResults(
 
     const parsed = parseJolpicaRaceResults(res.data, leagueId, res.provenance);
     if (parsed) {
+      if (parsed.status === 'COMPLETED') {
+        const winner = parsed.rows[0];
+        const flRow = parsed.rows.find((r) => Boolean(r.fastestLap));
+        parsed.telemetry = await getF1HistoricalTelemetry(
+          {
+            dateIso: parsed.dateIso,
+            title: parsed.title,
+            circuitName: parsed.circuitName,
+            locality: parsed.locality,
+            winnerDriverNumber: winner?.driverNumber,
+            winnerName: winner?.name,
+            fastestLapStr: flRow?.fastestLap,
+          },
+          force
+        );
+      }
       return parsed;
     }
 
@@ -1919,6 +2541,7 @@ export async function getVenueRaceResults(
           ? `Race not yet run (Scheduled ${safeDate.slice(0, 10)}) at ${safeVenue}.`
           : `No official classification published yet for ${safeVenue}.`,
       rows: [],
+      teamRows: [],
     };
   }
 
@@ -1938,6 +2561,7 @@ export async function getVenueRaceResults(
         provenance: 'UNAVAILABLE',
         notice: `Select a scheduled event with an official ESPN race reference to inspect classification.`,
         rows: [],
+        teamRows: [],
       };
     }
 
@@ -1952,7 +2576,11 @@ export async function getVenueRaceResults(
     });
 
     const evData = evRes.data;
-    const comp = evData?.competitions?.[0];
+    const competitionsList: any[] = Array.isArray(evData?.competitions) ? evData.competitions : [];
+    const comp =
+      competitionsList.find((c: any) => /race/i.test(String(c?.type?.text || ''))) ||
+      competitionsList[competitionsList.length - 1] ||
+      competitionsList[0];
     const circuitName =
       evData?.circuit?.fullName || comp?.venue?.fullName || safeVenue || safeTitle;
     const resolvedTitle = evData?.name || safeTitle;
@@ -1981,13 +2609,14 @@ export async function getVenueRaceResults(
           ? `Race not yet run (Scheduled ${resolvedDate}) at ${circuitName}.`
           : `Official classification not yet published for ${circuitName}.`,
         rows: [],
+        teamRows: [],
       };
     }
 
     const sorted = [...competitors].sort(
       (a, b) => (Number(a.order) || 999) - (Number(b.order) || 999)
     );
-    const rows = await Promise.all(
+    const rows: RaceResultEntry[] = await Promise.all(
       sorted.slice(0, 30).map(async (c: any, idx: number) => {
         const mfg = c.vehicle?.team || c.vehicle?.manufacturer || baseConfig.displayTitle;
         const style = getTeamStyle(mfg);
@@ -2015,9 +2644,41 @@ export async function getVenueRaceResults(
           color: style.color,
           badge: style.badge,
           time: pos === 1 && c.winner ? 'Winner' : `P${pos}`,
+          driverNumber: c.vehicle?.number ? String(c.vehicle.number) : undefined,
         };
       })
     );
+
+    const highlights: TelemetryHighlight[] = [];
+    const winStatsUrl = isAllowedEspnRef(sorted[0]?.statistics?.$ref);
+    if (winStatsUrl) {
+      const wStatRes = await shield.fetchJson<any>({
+        key: `espn:core:winStats:${slug}:${eventId}`,
+        url: winStatsUrl,
+        provider: 'espn',
+        freshMs: TTL.SCHEDULE_FRESH,
+        staleMs: TTL.SCHEDULE_STALE,
+        force: false,
+      });
+      const statsArr: any[] = wStatRes.data?.splits?.categories?.[1]?.stats ||
+        wStatRes.data?.splits?.categories?.flatMap((cat: any) => cat?.stats || []) ||
+        [];
+      const findStat = (n: string) => statsArr.find((s: any) => s?.name === n)?.displayValue;
+      const lapsComp = findStat('lapsCompleted');
+      const lapsLed = findStat('lapsLead');
+      const champPts = findStat('championshipPts');
+      if (lapsComp) highlights.push({ label: 'Race Distance', value: `${lapsComp} Laps` });
+      if (lapsLed) highlights.push({ label: 'Winner Laps Led', value: `${lapsLed} Laps`, detail: rows[0]?.name });
+      if (champPts) highlights.push({ label: 'Winner Points', value: `${champPts} pts` });
+      if (sorted[0]?.vehicle?.manufacturer) {
+        highlights.push({ label: 'Winning Engine / Make', value: String(sorted[0].vehicle.manufacturer) });
+      }
+    }
+
+    const teamRows = aggregateTeamResultsFromRows(rows, {
+      leagueId,
+      ignoreGenericTeamNames: [baseConfig.displayTitle],
+    });
 
     return {
       leagueId,
@@ -2031,6 +2692,16 @@ export async function getVenueRaceResults(
       sourceLabel: `ESPN Core • ${circuitName}`,
       provenance: evRes.provenance,
       rows,
+      teamRows,
+      telemetry: {
+        available: highlights.length > 0,
+        sourceLabel: `ESPN Race Statistics • ${resolvedTitle}`,
+        driverLabel: rows[0]?.name,
+        teamColor: rows[0]?.color,
+        samples: [],
+        highlights,
+        note: 'High-frequency car telemetry sensors are not published via public ESPN feeds; official race distance & lap statistics shown above.',
+      },
     };
   }
 
@@ -2052,17 +2723,84 @@ export async function getVenueRaceResults(
           provenance: 'LIVE_FRESH',
           notice: `Race not yet run (Scheduled ${safeDate}) at ${safeVenue}.`,
           rows: [],
+          teamRows: [],
         };
       }
-      const res = await shield.fetchJson<any[]>({
-        key: `openwec:session:${sesId}:results`,
-        url: `https://api.openwec.com/api/v1/sessions/${sesId}/results`,
-        provider: 'openwec',
-        freshMs: TTL.STANDINGS_FRESH,
-        staleMs: TTL.STANDINGS_STALE,
-        force,
+      const [res, stintsRes] = await Promise.all([
+        shield.fetchJson<any[]>({
+          key: `openwec:session:${sesId}:results`,
+          url: `https://api.openwec.com/api/v1/sessions/${sesId}/results`,
+          provider: 'openwec',
+          freshMs: TTL.STANDINGS_FRESH,
+          staleMs: TTL.STANDINGS_STALE,
+          force,
+        }),
+        shield.fetchJson<any[]>({
+          key: `openwec:session:${sesId}:stints`,
+          url: `https://api.openwec.com/api/v1/sessions/${sesId}/stints`,
+          provider: 'openwec',
+          freshMs: TTL.SCHEDULE_FRESH,
+          staleMs: TTL.SCHEDULE_STALE,
+          force,
+        }),
+      ]);
+      const rawResults = Array.isArray(res.data) ? res.data : [];
+      const rawStints = Array.isArray(stintsRes.data) ? stintsRes.data : [];
+      const rows = parseOpenWecResults(rawResults, baseConfig.displayTitle);
+      const teamRows = aggregateTeamResultsFromRows(rows, {
+        leagueId,
+        ignoreGenericTeamNames: [baseConfig.displayTitle],
       });
-      const rows = parseOpenWecResults(res.data, baseConfig.displayTitle);
+
+      const highlights: TelemetryHighlight[] = [];
+      const bestFlRow = rawResults.reduce(
+        (b: any, r: any) =>
+          r?.fl_time_s && (!b || Number(r.fl_time_s) < Number(b.fl_time_s)) ? r : b,
+        null
+      );
+      if (bestFlRow?.fl_time_s) {
+        highlights.push({
+          label: 'Fastest Race Lap',
+          value: formatSecondsClock(Number(bestFlRow.fl_time_s)),
+          detail: `#${bestFlRow.car_number || ''} ${bestFlRow.team || ''}`.trim(),
+        });
+      }
+      const topSpeedRow = rawResults.reduce(
+        (b: any, r: any) =>
+          r?.fl_kph && (!b || Number(r.fl_kph) > Number(b.fl_kph)) ? r : b,
+        null
+      );
+      if (topSpeedRow?.fl_kph) {
+        highlights.push({
+          label: 'Fastest Lap Avg Speed',
+          value: `${Number(topSpeedRow.fl_kph).toFixed(1)} km/h`,
+          detail: topSpeedRow.team || undefined,
+        });
+      }
+      if (rawResults[0]?.laps_completed) {
+        highlights.push({
+          label: 'Winning Distance',
+          value: `${rawResults[0].laps_completed} Laps`,
+          detail: rawResults[0].total_time_s
+            ? formatSecondsClock(Number(rawResults[0].total_time_s))
+            : undefined,
+        });
+      }
+      const fastestStint = rawStints.reduce(
+        (b: any, s: any) =>
+          s?.baseline_pace_s && Number(s.baseline_pace_s) > 40 && (!b || Number(s.baseline_pace_s) < Number(b.baseline_pace_s))
+            ? s
+            : b,
+        null
+      );
+      if (fastestStint?.baseline_pace_s) {
+        highlights.push({
+          label: 'Best Stint Baseline Pace',
+          value: formatSecondsClock(Number(fastestStint.baseline_pace_s)),
+          detail: `#${fastestStint.car_number || ''} ${fastestStint.team || ''} (${rawStints.length} stints)`.trim(),
+        });
+      }
+
       return {
         leagueId,
         title: safeTitle,
@@ -2076,11 +2814,24 @@ export async function getVenueRaceResults(
         provenance: res.provenance,
         notice: rows.length === 0 ? `No classification published yet for ${safeVenue}.` : undefined,
         rows,
+        teamRows,
+        telemetry:
+          rows.length > 0
+            ? {
+                available: highlights.length > 0,
+                sourceLabel: `OpenWEC Endurance Timing & Stint Telemetry • ${safeVenue}`,
+                driverLabel: rows[0]?.name,
+                teamColor: rows[0]?.color,
+                samples: [],
+                highlights,
+                note: 'Onboard pedal traces are not published in OpenWEC; official fastest-lap speeds and stint baseline pace telemetry shown above.',
+              }
+            : undefined,
       };
     }
   }
 
-  // MotoGP Pulselive (4407)
+  // MotoGP Pulselive + Wikipedia fallback (4407)
   if (leagueId === '4407') {
     if (safeDate && isUpcomingRaceDate(safeDate)) {
       return {
@@ -2096,6 +2847,7 @@ export async function getVenueRaceResults(
         provenance: 'LIVE_FRESH',
         notice: `Race not yet run (Scheduled ${safeDate}) at ${safeVenue}.`,
         rows: [],
+        teamRows: [],
       };
     }
     if (query.idEvent?.startsWith('motogp:')) {
@@ -2125,6 +2877,38 @@ export async function getVenueRaceResults(
             force,
           });
           const rows = parseMotoGpPulseliveClassification(clsRes.data);
+          const teamRows = aggregateTeamResultsFromRows(rows, {
+            leagueId,
+            ignoreGenericTeamNames: ['MotoGP', 'MotoGP Team'],
+          });
+
+          const highlights: TelemetryHighlight[] = [];
+          const records: any[] = Array.isArray(clsRes.data?.records) ? clsRes.data.records : [];
+          const flRec = records.find((r) => r?.type === 'fastestLap');
+          const poleRec = records.find((r) => r?.type === 'poleLap');
+          if (flRec?.bestLap?.time) {
+            highlights.push({
+              label: 'Fastest Race Lap',
+              value: `${flRec.bestLap.time}${flRec.speed ? ` (${flRec.speed} km/h)` : ''}`,
+              detail: flRec.rider?.full_name || undefined,
+            });
+          }
+          if (poleRec?.bestLap?.time) {
+            highlights.push({
+              label: 'Pole Position Lap',
+              value: `${poleRec.bestLap.time}${poleRec.speed ? ` (${poleRec.speed} km/h)` : ''}`,
+              detail: poleRec.rider?.full_name || undefined,
+            });
+          }
+          const winAvg = clsRes.data?.classification?.[0]?.average_speed;
+          if (winAvg) {
+            highlights.push({
+              label: 'Winner Average Speed',
+              value: `${winAvg} km/h`,
+              detail: rows[0]?.name,
+            });
+          }
+
           return {
             leagueId,
             title: safeTitle,
@@ -2138,13 +2922,82 @@ export async function getVenueRaceResults(
             provenance: clsRes.provenance,
             notice: rows.length === 0 ? `Classification unavailable for ${safeVenue}.` : undefined,
             rows,
+            teamRows,
+            telemetry:
+              rows.length > 0
+                ? {
+                    available: highlights.length > 0,
+                    sourceLabel: `MotoGP Pulselive Race Timing & Speeds • ${safeVenue}`,
+                    driverLabel: rows[0]?.name,
+                    teamColor: rows[0]?.color,
+                    samples: [],
+                    highlights,
+                    note: 'MotoGP ECU telemetry streams are restricted; official race fastest lap, pole lap, and average speeds shown above.',
+                  }
+                : undefined,
           };
         }
       }
     }
+
+    // Fallback to Wikipedia MotoGP round matrix + report if Pulselive eventUuid wasn't mapped
+    const roundNum = Number(isValidNumericId(query.round) || 0);
+    if (roundNum > 0) {
+      const wikiMgpRes = await shield.fetchJson<string>({
+        key: 'wiki:motogp:2026',
+        url: `https://en.wikipedia.org/w/api.php?action=parse&page=2026_MotoGP_World_Championship&prop=text&format=json&origin=*`,
+        provider: 'wikipedia',
+        freshMs: TTL.SCHEDULE_FRESH,
+        staleMs: TTL.SCHEDULE_STALE,
+        timeoutMs: 9000,
+        force,
+        transform: (raw: any) => String(raw?.parse?.text?.['*'] || ''),
+      });
+      const wTables = parseWikipediaTables(
+        typeof wikiMgpRes.data === 'string' ? wikiMgpRes.data : ''
+      );
+      const rows = extractWikiVenueResults(wTables, {
+        roundNumber: roundNum,
+        circuitName: safeVenue,
+        defaultTeamLabel: 'MotoGP',
+      });
+      const teamRows = aggregateTeamResultsFromRows(rows, {
+        leagueId,
+        ignoreGenericTeamNames: ['MotoGP', 'MotoGP Team'],
+      });
+      const report = extractWikiRoundReport(wTables, roundNum);
+      const highlights: TelemetryHighlight[] = [];
+      if (report?.polePosition) highlights.push({ label: 'Pole Position', value: report.polePosition });
+      if (report?.fastestLap) highlights.push({ label: 'Fastest Lap', value: report.fastestLap });
+      if (report?.winningManufacturer) highlights.push({ label: 'Winning Bike', value: report.winningManufacturer });
+
+      return {
+        leagueId,
+        title: safeTitle,
+        circuitName: safeVenue,
+        countryCode: defaultCc,
+        dateIso: safeDate,
+        roundLabel: `Round ${roundNum}`,
+        round: query.round,
+        status: rows.length > 0 ? 'COMPLETED' : 'UNAVAILABLE',
+        sourceLabel: `MotoGP Classification • ${safeVenue}`,
+        provenance: wikiMgpRes.provenance,
+        notice: rows.length === 0 ? `Classification unavailable for ${safeVenue}.` : undefined,
+        rows,
+        teamRows,
+        telemetry: highlights.length > 0
+          ? {
+              available: true,
+              sourceLabel: `MotoGP Race Report • ${safeVenue}`,
+              samples: [],
+              highlights,
+            }
+          : undefined,
+      };
+    }
   }
 
-  // Formula E (4371) Wikipedia round matrix classification
+  // Formula E (4371) Wikipedia round matrix classification + team roster enrichment
   if (leagueId === '4371' && query.idEvent?.startsWith('fe-wiki:')) {
     const [, seasonTag, roundStr] = query.idEvent.split(':');
     const roundNum = Number(isValidNumericId(roundStr) || query.round || 0);
@@ -2162,6 +3015,7 @@ export async function getVenueRaceResults(
         provenance: 'LIVE_FRESH',
         notice: `Race not yet run (Scheduled ${safeDate || 'TBD'}) at ${safeVenue}.`,
         rows: [],
+        teamRows: [],
       };
     }
     const wikiFe12Res = await shield.fetchJson<string>({
@@ -2184,6 +3038,17 @@ export async function getVenueRaceResults(
       circuitName: safeVenue,
       defaultTeamLabel: 'Formula E',
     });
+    const teamRows = aggregateTeamResultsFromRows(rows, {
+      leagueId,
+      ignoreGenericTeamNames: ['Formula E'],
+    });
+    const report = extractWikiRoundReport(wTables, roundNum);
+    const highlights: TelemetryHighlight[] = [];
+    if (report?.polePosition) highlights.push({ label: 'Julius Baer Pole Position', value: report.polePosition });
+    if (report?.fastestLap) highlights.push({ label: 'Fastest Lap', value: report.fastestLap });
+    if (report?.winningTeam) highlights.push({ label: 'Winning Team', value: report.winningTeam });
+    if (report?.winningManufacturer) highlights.push({ label: 'Winning Powertrain', value: report.winningManufacturer });
+
     return {
       leagueId,
       title: safeTitle,
@@ -2200,6 +3065,103 @@ export async function getVenueRaceResults(
           ? `Per-driver finishing order not yet published for ${safeVenue}.`
           : undefined,
       rows,
+      teamRows,
+      telemetry: highlights.length > 0
+        ? {
+            available: true,
+            sourceLabel: `Formula E E-Prix Session Highlights • ${safeVenue}`,
+            samples: [],
+            highlights,
+            note: 'FIA Formula E GEN3 Evo onboard telemetry packets are private to teams; official Pole, Fastest Lap, and Powertrain winners shown above.',
+          }
+        : undefined,
+    };
+  }
+
+  // IMSA WeatherTech SportsCar Championship (imsa) multi-class + team classification & winners
+  if (leagueId === 'imsa') {
+    const parts = (query.idEvent || '').split(':');
+    const seasonYear = parts[1] === '2027' ? 2027 : 2026;
+    const roundNum = Number(isValidNumericId(parts[2]) || isValidNumericId(query.round) || 0);
+    if (seasonYear === 2027 || (safeDate && isUpcomingRaceDate(safeDate))) {
+      return {
+        leagueId,
+        title: safeTitle,
+        circuitName: safeVenue,
+        countryCode: defaultCc,
+        dateIso: safeDate,
+        roundLabel: roundNum ? `Round ${roundNum}` : undefined,
+        round: query.round || (roundNum ? String(roundNum) : undefined),
+        status: 'UPCOMING',
+        sourceLabel: `IMSA Official • Scheduled`,
+        provenance: 'LIVE_FRESH',
+        notice: `Race not yet run (Scheduled ${safeDate || 'TBD'}) at ${safeVenue}.`,
+        rows: [],
+        teamRows: [],
+      };
+    }
+
+    const wikiImsa26Res = await shield.fetchJson<string>({
+      key: 'wiki:imsa:2026',
+      url: `https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(
+        '2026_IMSA_SportsCar_Championship'
+      )}&prop=text&format=json&origin=*`,
+      provider: 'wikipedia',
+      freshMs: TTL.SCHEDULE_FRESH,
+      staleMs: TTL.SCHEDULE_STALE,
+      timeoutMs: 9000,
+      force,
+      transform: (raw: any) => String(raw?.parse?.text?.['*'] || ''),
+    });
+
+    const wTables = parseWikipediaTables(
+      typeof wikiImsa26Res.data === 'string' ? wikiImsa26Res.data : ''
+    );
+    const calEvents = extractWikiCalendarEvents(wTables, 2026);
+    const calMatch = calEvents.find(
+      (ev) =>
+        (roundNum > 0 && Number(ev.round) === roundNum) ||
+        ev.name.toLowerCase() === safeTitle.toLowerCase()
+    );
+    const resolvedRound = roundNum || (calMatch ? Number(calMatch.round) : undefined);
+
+    const parsed = extractImsaVenueClassification(wTables, {
+      roundNumber: resolvedRound,
+      title: calMatch?.name || safeTitle,
+      circuitName: calMatch?.circuit || safeVenue,
+      length: calMatch?.length,
+      classes: calMatch?.classes,
+    });
+
+    return {
+      leagueId,
+      title: calMatch?.name || safeTitle,
+      circuitName: calMatch?.circuit || safeVenue,
+      countryCode: calMatch?.countryCode && calMatch.countryCode !== 'un' ? calMatch.countryCode : defaultCc,
+      dateIso: calMatch?.dateIso || safeDate,
+      roundLabel: resolvedRound ? `Round ${resolvedRound}` : undefined,
+      round: resolvedRound ? String(resolvedRound) : query.round,
+      status: parsed.rows.length > 0 ? 'COMPLETED' : 'UNAVAILABLE',
+      sourceLabel: `IMSA WeatherTech Classification • ${calMatch?.circuit || safeVenue}`,
+      provenance: wikiImsa26Res.provenance,
+      notice:
+        parsed.rows.length === 0
+          ? `Multi-class classification not yet published for ${safeVenue}.`
+          : undefined,
+      rows: parsed.rows,
+      teamRows: parsed.teamRows,
+      telemetry:
+        parsed.highlights.length > 0
+          ? {
+              available: true,
+              sourceLabel: `IMSA Endurance Race Summary • ${calMatch?.circuit || safeVenue}`,
+              driverLabel: parsed.rows[0]?.name,
+              teamColor: parsed.rows[0]?.color,
+              samples: [],
+              highlights: parsed.highlights,
+              note: 'Live IMSA Alkamel telemetry packets are active only during track sessions; official multi-class race winners and endurance duration shown above.',
+            }
+          : undefined,
     };
   }
 
@@ -2238,7 +3200,7 @@ export async function getVenueRaceResults(
       : [];
 
     if (apiResultRows.length > 0) {
-      const rows = apiResultRows.slice(0, 30).map((r: any, idx: number) => {
+      const rows: RaceResultEntry[] = apiResultRows.slice(0, 30).map((r: any, idx: number) => {
         const team = r.strTeam || baseConfig.displayTitle;
         const st = getTeamStyle(team);
         return {
@@ -2248,7 +3210,15 @@ export async function getVenueRaceResults(
           color: st.color,
           badge: st.badge,
           time: r.strDetail || (idx === 0 ? 'Winner' : `P${Number(r.intPosition) || idx + 1}`),
+          points:
+            r.intPoints !== undefined && r.intPoints !== null && Number.isFinite(Number(r.intPoints))
+              ? Number(r.intPoints)
+              : undefined,
         };
+      });
+      const teamRows = aggregateTeamResultsFromRows(rows, {
+        leagueId,
+        ignoreGenericTeamNames: [baseConfig.displayTitle, circuitName],
       });
       return {
         leagueId,
@@ -2262,6 +3232,7 @@ export async function getVenueRaceResults(
         sourceLabel: `TheSportsDB • ${circuitName}`,
         provenance: resultsRes.provenance,
         rows,
+        teamRows,
       };
     }
 
@@ -2294,6 +3265,7 @@ export async function getVenueRaceResults(
         sourceLabel: `TheSportsDB • ${circuitName}`,
         provenance: evRes.provenance,
         rows,
+        teamRows: [],
       };
     }
 
@@ -2313,6 +3285,7 @@ export async function getVenueRaceResults(
         ? `Race not yet run (Scheduled ${resolvedDate}) at ${circuitName}.`
         : `Per-driver finishing order is not published by TheSportsDB free tier for ${resolvedTitle} (${circuitName}).`,
       rows: [],
+      teamRows: [],
     };
   }
 
@@ -2330,6 +3303,7 @@ export async function getVenueRaceResults(
         ? `Race not yet run (Scheduled ${safeDate}) at ${safeVenue}.`
         : `No detailed driver classification available for ${safeVenue}.`,
     rows: [],
+    teamRows: [],
   };
 }
 

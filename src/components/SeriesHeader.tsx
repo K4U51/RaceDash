@@ -8,9 +8,9 @@ interface SeriesHeaderProps {
 }
 
 const EXTRA_LEAGUES = [
-  { id: '4372', label: 'WRC Rally Championship' },
-  { id: '4409', label: 'World Superbikes' },
-  { id: '4484', label: 'DTM Touring Cars' },
+  { id: '4409', label: 'WRC Rally Championship' },
+  { id: '4372', label: 'BTCC Touring Cars' },
+  { id: '4489', label: 'V8 Supercars Championship' },
 ];
 
 export function SeriesHeader({
@@ -39,7 +39,7 @@ export function SeriesHeader({
   }, [moreOpen]);
 
   const tabClass = (id: string) =>
-    `shrink-0 flex flex-col items-center justify-center px-5 py-1.5 rounded-xl transition-all min-w-[104px] ${
+    `shrink-0 flex flex-col items-center justify-center px-3.5 xl:px-4 py-1.5 rounded-xl transition-all min-w-[90px] ${
       activeLeagueId === id ? 'series-tab-active' : 'hover:bg-white/5'
     }`;
 
@@ -165,6 +165,24 @@ export function SeriesHeader({
             }`}
           >
             INDYCAR
+          </span>
+        </button>
+
+        {/* IMSA WeatherTech */}
+        <button
+          type="button"
+          onClick={() => onSelectLeague('imsa')}
+          className={tabClass('imsa')}
+        >
+          <span className="font-display font-black italic text-base tracking-wider leading-none border-b-2 border-[#e10600] pb-0.5 text-white">
+            IM<span className="text-[#e10600]">SA</span>
+          </span>
+          <span
+            className={`text-[11px] font-medium mt-1 ${
+              activeLeagueId === 'imsa' ? 'text-white' : 'text-gray-400'
+            }`}
+          >
+            IMSA
           </span>
         </button>
 

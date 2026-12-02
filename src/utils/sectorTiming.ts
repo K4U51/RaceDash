@@ -1,6 +1,7 @@
 import type { DriverSectorTiming, SectorTimingSnapshot } from '../types/motorsport';
 
 export interface OpenF1SessionRaw {
+  session_key?: number;
   session_name?: string;
   session_type?: string;
   circuit_short_name?: string;
@@ -184,6 +185,7 @@ export function buildSectorTimingSnapshot(
   if (rows.length === 0) return null;
 
   return {
+    sessionKey: typeof session.session_key === 'number' ? session.session_key : null,
     sessionName: session.session_name || session.session_type || 'Latest Session',
     circuitName: session.circuit_short_name || session.location || 'Circuit',
     countryName: session.country_name || '',

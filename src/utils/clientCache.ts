@@ -1,6 +1,6 @@
 import type { SeriesBundle } from '../types/motorsport';
 
-const STORAGE_PREFIX = 'racedash:l1:v6:series:';
+const STORAGE_PREFIX = 'racedash:l1:v7:series:';
 const memoryCache = new Map<string, SeriesBundle>();
 
 export interface ClientCacheLookup {

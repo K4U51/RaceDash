@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { Activity, ArrowRight } from 'lucide-react';
-import type { TelemetrySample, ViewName } from '../types/motorsport';
+import { Activity, ArrowRight, CloudRain, Sun } from 'lucide-react';
+import type {
+  F1RaceControlItem,
+  F1WeatherSummary,
+  TelemetrySample,
+  ViewName,
+} from '../types/motorsport';
 import { computeGaugeOffset } from '../utils/formatters';
 
 interface TelemetryCardProps {
   samples: TelemetrySample[];
   sourceLabel: string;
   emptyMessage?: string;
+  weather?: F1WeatherSummary | null;
+  latestRaceControl?: F1RaceControlItem | null;
   onNavigate?: (view: ViewName) => void;
 }
 
@@ -14,6 +21,8 @@ export function TelemetryCard({
   samples,
   sourceLabel,
   emptyMessage,
+  weather,
+  latestRaceControl,
   onNavigate,
 }: TelemetryCardProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -319,15 +328,45 @@ export function TelemetryCard({
         </div>
       </div>
 
-      <div className="w-full h-24 rounded-xl bg-black/40 border border-white/5 p-1.5 relative">
-        <canvas
-          ref={canvasRef}
-          data-testid="telemetry-canvas"
-          className="w-full h-full block"
-        />
-        {!hasSamples && (
-          <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-[#090a0d]/85 px-3 text-center text-[11px] text-gray-400">
-            {emptyMessage || 'Car telemetry stream available for Formula 1 via OpenF1'}
+      <div className="space-y-2">
+        <div className="w-full h-24 rounded-xl bg-black/40 border border-white/5 p-1.5 relative">
+          <canvas
+            ref={canvasRef}
+            data-testid="telemetry-canvas"
+            className="w-full h-full block"
+          />
+          {!hasSamples && (
+            <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-[#090a0d]/85 px-3 text-center text-[11px] text-gray-400">
+              {emptyMessage || 'Car telemetry stream available for Formula 1 via OpenF1'}
+            </div>
+          )}
+        </div>
+
+        {(weather || latestRaceControl) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-black/40 border border-white/10 text-[10px] text-gray-300">
+            {weather && (
+              <span className="inline-flex items-center gap-1.5 font-mono">
+                {weather.rainfall ? (
+                  <CloudRain className="w-3 h-3 text-sky-400 shrink-0" />
+                ) : (
+                  <Sun className="w-3 h-3 text-amber-400 shrink-0" />
+                )}
+                <span>
+                  Track {weather.trackTempC !== null ? `${weather.trackTempC}°C` : '—'} • Air{' '}
+                  {weather.airTempC !== null ? `${weather.airTempC}°C` : '—'} •{' '}
+                  {weather.rainfall ? 'Wet' : 'Dry'}
+                </span>
+              </span>
+            )}
+            {latestRaceControl && (
+              <span className="truncate max-w-[200px] text-gray-400" title={latestRaceControl.message}>
+                RC:{' '}
+                {latestRaceControl.flag ||
+                  (latestRaceControl.category && latestRaceControl.category !== 'Other'
+                    ? latestRaceControl.category
+                    : latestRaceControl.message)}
+              </span>
+            )}
           </div>
         )}
       </div>

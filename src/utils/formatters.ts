@@ -12,8 +12,8 @@ export const TEAM_STYLES: Record<string, TeamStyle> = {
   'williams': { color: '#64C4FF', badge: 'WIL' },
   'alpine': { color: '#FF87BC', badge: 'ALP' },
   'haas': { color: '#B6BABD', badge: 'HAS' },
-  'rb': { color: '#6692FF', badge: 'VCARB' },
   'racing bulls': { color: '#6692FF', badge: 'VCARB' },
+  'vcarb': { color: '#6692FF', badge: 'VCARB' },
   'sauber': { color: '#52E252', badge: 'SAU' },
   'audi': { color: '#F50537', badge: 'AUD' },
   'cadillac': { color: '#F59E0B', badge: 'CAD' },
@@ -27,12 +27,28 @@ export const TEAM_STYLES: Record<string, TeamStyle> = {
   'yamaha': { color: '#1D4ED8', badge: 'YAM' },
   'honda': { color: '#E10600', badge: 'HON' },
   'chevrolet': { color: '#FACC15', badge: 'CHV' },
+  'corvette': { color: '#FACC15', badge: 'COR' },
   'ford': { color: '#2563EB', badge: 'FRD' },
+  'acura': { color: '#EF4444', badge: 'ACU' },
+  'bmw': { color: '#2563EB', badge: 'BMW' },
+  'lamborghini': { color: '#84CC16', badge: 'LAM' },
+  'lexus': { color: '#F59E0B', badge: 'LEX' },
+  'vasser sullivan': { color: '#F59E0B', badge: 'LEX' },
   'ganassi': { color: '#E10600', badge: 'CGR' },
   'penske': { color: '#DC2626', badge: 'PEN' },
   'andretti': { color: '#FACC15', badge: 'AND' },
   'hendrick': { color: '#3B82F6', badge: 'HMS' },
   'gibbs': { color: '#EF4444', badge: 'JGR' },
+  'wayne taylor': { color: '#38BDF8', badge: 'WTR' },
+  'meyer shank': { color: '#EC4899', badge: 'MSR' },
+  'winward': { color: '#10B981', badge: 'WIN' },
+  'paul miller': { color: '#3B82F6', badge: 'PMR' },
+  'pfaff': { color: '#F43F5E', badge: 'PFA' },
+  'crowdstrike': { color: '#E11D48', badge: 'APR' },
+  'united autosports': { color: '#38BDF8', badge: 'UAD' },
+  'inter europol': { color: '#84CC16', badge: 'IEC' },
+  'ao racing': { color: '#22C55E', badge: 'AOR' },
+  'af corse': { color: '#E8002D', badge: 'AFC' },
 };
 
 export function getTeamStyle(teamName = ''): TeamStyle {
@@ -51,6 +67,16 @@ export function guessCountryCode(str = ''): string {
   const s = str.toLowerCase();
   if (s.includes('saudi') || s.includes('jeddah')) return 'sa';
   if (
+    s.includes('canada') ||
+    s.includes('canadian') ||
+    s.includes('montreal') ||
+    s.includes('toronto') ||
+    s.includes('bowmanville') ||
+    s.includes('ontario')
+  ) {
+    return 'ca';
+  }
+  if (
     s.includes('miami') ||
     s.includes('united states') ||
     /\busa\b/.test(s) ||
@@ -61,6 +87,22 @@ export function guessCountryCode(str = ''): string {
     s.includes('barber') ||
     s.includes('monterey') ||
     s.includes('daytona') ||
+    s.includes('sebring') ||
+    s.includes('long beach') ||
+    s.includes('watkins glen') ||
+    s.includes('elkhart lake') ||
+    s.includes('road america') ||
+    s.includes('road atlanta') ||
+    s.includes('braselton') ||
+    s.includes('alton, virginia') ||
+    s.includes('virginia international') ||
+    s.includes('florida') ||
+    s.includes('california') ||
+    s.includes('michigan') ||
+    s.includes('new york') ||
+    s.includes('wisconsin') ||
+    s.includes('indiana') ||
+    s.includes('georgia') ||
     s.includes('phoenix') ||
     s.includes('charlotte') ||
     s.includes('texas') ||
@@ -70,7 +112,6 @@ export function guessCountryCode(str = ''): string {
     s.includes('homestead') ||
     s.includes('milwaukee') ||
     s.includes('washington') ||
-    s.includes('ontario') ||
     s.includes('nashville') ||
     s.includes('portland') ||
     s.includes('laguna seca') ||
@@ -81,7 +122,6 @@ export function guessCountryCode(str = ''): string {
   }
   if (s.includes('imola') || s.includes('italy') || s.includes('italian') || s.includes('monza') || s.includes('mugello')) return 'it';
   if (s.includes('monaco') || s.includes('monte carlo')) return 'mc';
-  if (s.includes('canada') || s.includes('canadian') || s.includes('montreal') || s.includes('toronto')) return 'ca';
   if (s.includes('japan') || s.includes('japanese') || s.includes('suzuka') || s.includes('tokyo') || s.includes('fuji')) return 'jp';
   if (s.includes('spain') || s.includes('spanish') || s.includes('jerez') || s.includes('barcelona') || s.includes('madrid') || s.includes('valencia') || s.includes('aragon') || s.includes('catalunya')) return 'es';
   if (s.includes('britain') || s.includes('british') || s.includes('silverstone') || s.includes('london') || /\buk\b/.test(s) || s.includes('united kingdom')) return 'gb';
